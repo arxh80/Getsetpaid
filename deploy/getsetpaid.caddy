@@ -41,6 +41,19 @@ getsetpaid.com, www.getsetpaid.com {
 		Strict-Transport-Security "max-age=63072000; includeSubDomains"
 		-Server
 	}
+	# An error response (the gate's 401) skips the deferred header block above
+	# and never reaches the app, so it gets its security headers here.
+	# basic_auth's WWW-Authenticate survives this block.
+	handle_errors {
+		header {
+			Strict-Transport-Security "max-age=63072000; includeSubDomains"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			-Server
+		}
+		respond "{err.status_code} {err.status_text}" {err.status_code}
+	}
 	log {
 		output file /data/getsetpaid-access.log {
 			roll_size 10MiB
