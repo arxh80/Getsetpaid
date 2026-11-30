@@ -50,6 +50,8 @@ getsetpaid.com, www.getsetpaid.com {
 			X-Content-Type-Options "nosniff"
 			X-Frame-Options "DENY"
 			Referrer-Policy "strict-origin-when-cross-origin"
+			# The error body is plain text, so it needs nothing loaded and must not be framed.
+			Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 			-Server
 		}
 		respond "{err.status_code} {err.status_text}" {err.status_code}
