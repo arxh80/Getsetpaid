@@ -1,0 +1,15 @@
+# gitleaks false positives, reviewed 2026-12-01: none is a live secret. Format: commit:file:rule:line
+# test password in a sign-up form fixture
+5ad088cb17d2e0203aeefdf99c997dc4c75f681e:tests/unit/auth/mail-throttle-oracle.test.ts:generic-api-key:80
+# prose in a task report (a file name matched)
+f377436282562e2753e0f9757419ca324a7c879d:.superpowers/sdd/2026-10-16-launch-hardening/task-20-report.md:generic-api-key:111
+# fake tok_live_abc123 in an RLS test
+e7022d14fb5641684ba4ca4ef62befcbc8e4437a:supabase/tests/rls_phase9_integrations.sql:generic-api-key:641
+# fixed test secret 0123456789...
+6185fc2aec2388114126c366c5690e57eb3825ea:tests/unit/email/delivery-route.test.ts:generic-api-key:14
+# fixed test secret 0123456789...
+2a385e9ad48514c19a191340299dcdc87ae62c77:tests/unit/email/delivery-route.test.ts:generic-api-key:14
+# OWASP skill doc: example of a bad hardcoded key
+4914c3a2b68fa018fcb3fda1ce56e2eb25c7bf23:.agents/skills/owasp-security-check/rules/cryptographic-failures.md:generic-api-key:51
+# OWASP skill doc: example sk_live placeholder
+4914c3a2b68fa018fcb3fda1ce56e2eb25c7bf23:.agents/skills/owasp-security-check/SKILL.md:stripe-access-token:158
