@@ -18,6 +18,9 @@ allowBuilds:
 #   brace-expansion <1.1.20 / 4.x <5.0.11 -- recursion DoS (via eslint's and
 #           typescript-estree's minimatch); one entry per major so neither
 #           line is dragged across a major boundary
+#   minimatch 10.x <11.0.8 -- two medium advisories (globparts DoS, escape()
+#           mismatch) via typescript-estree (dev-only lint). Drop once
+#           typescript-eslint ships a release that needs minimatch >=11.0.8.
 #   vite    7.0.0-7.3.6 -- launch-editor advisories (one high, two moderate),
 #           patched in 7.3.7. Arrives through vitest (dev-only test runner).
 #
@@ -39,6 +42,7 @@ overrides:
   "brace-expansion@>=4 <6": "^5.0.11"
   "vite@>=7 <8": "^7.3.7"
   "zod@>=4 <4.6.6": "^4.6.6"
+  "@typescript-eslint/typescript-estree>minimatch": "^11.0.8"
 
 # AUDIT EXCEPTIONS -- each one has NO published fix, is dev-only, and says why
 # it cannot be reached. Delete the entry the day a patched version ships (the
