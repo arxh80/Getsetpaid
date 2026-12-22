@@ -10,7 +10,7 @@ import "server-only";
 import {
   deliverEach,
   REQUESTER_NOTICE_LIMIT,
-  type NoticeRefusal,
+  noticeHandlers,
   type Pending,
   type RequesterNoticeResult,
 } from "@/lib/email/requester-notifications";
@@ -55,23 +55,7 @@ async function deliverAuditNotices<Row extends NoticeRow>(spec: {
     id: row.audit_event_id,
     to: row.emails ?? [],
     build: () => spec.build(row, origin),
-    stamp: async () => {
-      const { data: stamped, error: stampError } = await createServiceClient().rpc("mark_notices_delivered", {
-        p_notice: spec.notice,
-        p_subject_ids: [row.audit_event_id],
-      });
-      if (stampError) return { error: { message: stampError.message } };
-      if (stamped !== 1) return { error: { message: `stamped ${String(stamped)} of 1` } };
-      return { error: null };
-    },
-    refuse: async (reason: NoticeRefusal) => {
-      const { error: refuseError } = await createServiceClient().rpc("mark_notices_undeliverable", {
-        p_notice: spec.notice,
-        p_subject_ids: [row.audit_event_id],
-        p_reason: reason,
-      });
-      return { error: refuseError ? { message: refuseError.message } : null };
-    },
+    ...noticeHandlers(spec.notice, row.audit_event_id),
   }));
   return deliverEach(spec.label, rows);
 }

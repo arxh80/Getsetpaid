@@ -31,8 +31,8 @@ import "server-only";
 
 import {
   deliverEach,
+  noticeHandlers,
   REQUESTER_NOTICE_LIMIT,
-  type NoticeRefusal,
   type Pending,
   type RequesterNoticeResult,
 } from "@/lib/email/requester-notifications";
@@ -45,32 +45,6 @@ import {
   type WorkspaceDecision,
 } from "@/lib/email/workspace-closure-templates";
 
-type ClosureNotice = "workspace_closed" | WorkspaceDecision;
-
-function stampOne(notice: ClosureNotice, auditEventId: string) {
-  return async () => {
-    const service = createServiceClient();
-    const { data, error } = await service.rpc("mark_notices_delivered", {
-      p_notice: notice,
-      p_subject_ids: [auditEventId],
-    });
-    if (error) return { error: { message: error.message } };
-    if (data !== 1) return { error: { message: `stamped ${String(data)} of 1` } };
-    return { error: null };
-  };
-}
-
-function refuseOne(notice: ClosureNotice, auditEventId: string) {
-  return async (reason: NoticeRefusal) => {
-    const service = createServiceClient();
-    const { error } = await service.rpc("mark_notices_undeliverable", {
-      p_notice: notice,
-      p_subject_ids: [auditEventId],
-      p_reason: reason,
-    });
-    return { error: error ? { message: error.message } : null };
-  };
-}
 
 interface ClosurePendingRow {
   readonly audit_event_id: string;
@@ -111,8 +85,7 @@ export async function deliverWorkspaceClosureNotifications(
         closedAt: row.closed_at,
         siteUrl: origin,
       }),
-    stamp: stampOne("workspace_closed", row.audit_event_id),
-    refuse: refuseOne("workspace_closed", row.audit_event_id),
+    ...noticeHandlers("workspace_closed", row.audit_event_id),
   }));
   return deliverEach("workspace-closure notice", rows);
 }
@@ -151,8 +124,7 @@ export async function deliverWorkspaceDecisionNotifications(
         decidedAt: row.decided_at,
         siteUrl: origin,
       }),
-    stamp: stampOne(row.notice, row.audit_event_id),
-    refuse: refuseOne(row.notice, row.audit_event_id),
+    ...noticeHandlers(row.notice, row.audit_event_id),
   }));
   return deliverEach("workspace-decision notice", rows);
 }
