@@ -312,7 +312,7 @@ export const LINK_PANEL_LIMIT = 100;
 export async function loadCompaniesForContact(
   organisationId: string,
   contactId: string,
-): Promise<LinkRow[]> {
+): Promise<LinkRow[] | null> {
   const supabase = await createClient();
   // ONE QUERY WITH AN EMBED, not two. PostgREST resolves `companies(...)`
   // through the foreign key, and the embedded rows are subject to companies'
@@ -335,13 +335,13 @@ export async function loadCompaniesForContact(
     .order("is_primary", { ascending: false })
     .order("created_at", { ascending: true })
     .order("id", { ascending: true })
-    .limit(LINK_PANEL_LIMIT);
+    .limit(LINK_PANEL_LIMIT + 1);
 
   if (error || !data) {
     if (error) {
       console.error("[crm] contact_companies lookup failed:", error.message);
     }
-    return [];
+    return null;
   }
   return toLinkRows(data, "company_id");
 }
@@ -349,7 +349,7 @@ export async function loadCompaniesForContact(
 export async function loadContactsForCompany(
   organisationId: string,
   companyId: string,
-): Promise<LinkRow[]> {
+): Promise<LinkRow[] | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("contact_companies")
@@ -367,13 +367,13 @@ export async function loadContactsForCompany(
     .order("is_primary", { ascending: false })
     .order("created_at", { ascending: true })
     .order("id", { ascending: true })
-    .limit(LINK_PANEL_LIMIT);
+    .limit(LINK_PANEL_LIMIT + 1);
 
   if (error || !data) {
     if (error) {
       console.error("[crm] contact_companies lookup failed:", error.message);
     }
-    return [];
+    return null;
   }
   return toLinkRows(data, "contact_id");
 }
@@ -444,7 +444,7 @@ export async function loadLinkOptions(
   table: "companies" | "contacts" | "agencies" | "artists" | "venues" | "events",
   organisationId: string,
   exclude: readonly string[],
-): Promise<{ id: string; name: string }[]> {
+): Promise<{ id: string; name: string }[] | null> {
   // `venues` and `events` were added by PHASE 4 TASK 3 for the entity-link
   // picker (a task/meeting/note links to any of the six CRM types). Both have a
   // `name` column, so the same query serves them; the widening is additive and
@@ -460,7 +460,7 @@ export async function loadLinkOptions(
 
   if (error || !data) {
     if (error) console.error(`[crm] ${table} option lookup failed:`, error.message);
-    return [];
+    return null;
   }
   const skip = new Set(exclude);
   return data
@@ -897,7 +897,7 @@ function sortRepresentations(rows: RepresentationRow[]): RepresentationRow[] {
 export async function loadRepresentationsForArtist(
   organisationId: string,
   artistId: string,
-): Promise<RepresentationRow[]> {
+): Promise<RepresentationRow[] | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("artist_representations")
@@ -915,13 +915,13 @@ export async function loadRepresentationsForArtist(
     .order("is_primary", { ascending: false })
     .order("created_at", { ascending: true })
     .order("id", { ascending: true })
-    .limit(LINK_PANEL_LIMIT);
+    .limit(LINK_PANEL_LIMIT + 1);
 
   if (error || !data) {
     if (error) {
       console.error("[crm] artist_representations lookup failed:", error.message);
     }
-    return [];
+    return null;
   }
   return toRepresentationRows(data as unknown as Record<string, unknown>[]);
 }
@@ -940,7 +940,7 @@ export async function loadRepresentationsForArtist(
 export async function loadRepresentationsForAgency(
   organisationId: string,
   agencyId: string,
-): Promise<RepresentationRow[]> {
+): Promise<RepresentationRow[] | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("artist_representations")
@@ -958,13 +958,13 @@ export async function loadRepresentationsForAgency(
     .order("is_primary", { ascending: false })
     .order("created_at", { ascending: true })
     .order("id", { ascending: true })
-    .limit(LINK_PANEL_LIMIT);
+    .limit(LINK_PANEL_LIMIT + 1);
 
   if (error || !data) {
     if (error) {
       console.error("[crm] artist_representations lookup failed:", error.message);
     }
-    return [];
+    return null;
   }
   return toRepresentationRows(data as unknown as Record<string, unknown>[]);
 }
@@ -1000,7 +1000,7 @@ export interface RoomRow {
 export async function loadRoomsForVenue(
   organisationId: string,
   venueId: string,
-): Promise<RoomRow[]> {
+): Promise<RoomRow[] | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("venue_rooms")
@@ -1017,7 +1017,7 @@ export async function loadRoomsForVenue(
 
   if (error || !data) {
     if (error) console.error("[crm] venue_rooms lookup failed:", error.message);
-    return [];
+    return null;
   }
   return data
     .map((row) => ({
@@ -1658,7 +1658,7 @@ export async function loadLineupForEvent(
  */
 export const loadArtistsForPicker = cache(async (
   organisationId: string,
-): Promise<{ id: string; name: string }[]> => {
+): Promise<{ id: string; name: string }[] | null> => {
   return loadLinkOptions("artists", organisationId, []);
 });
 
@@ -2179,7 +2179,7 @@ export async function loadLinksFor(
   parentTable: LinkParentTable,
   organisationId: string,
   parentId: string,
-): Promise<LinkedEntity[]> {
+): Promise<LinkedEntity[] | null> {
   const supabase = await createClient();
   const table = LINK_TABLE_FOR_PARENT[parentTable];
   const { data, error } = await supabase
@@ -2189,13 +2189,14 @@ export async function loadLinksFor(
     .eq("parent_id", parentId)
     .is("deleted_at", null)
     .order("created_at", { ascending: false })
-    .limit(LINK_PANEL_LIMIT);
+    .limit(LINK_PANEL_LIMIT + 1);
 
   if (error || !data) {
     if (error && error.code !== "22P02") {
       console.error(`[crm] ${table} lookup failed:`, error.message);
     }
-    return [];
+    // A malformed id names nothing; that is an empty list, not a failure.
+    return error?.code === "22P02" ? [] : null;
   }
 
   // Group the ids by type, so each target table is read once.
@@ -2258,7 +2259,7 @@ export async function loadLinksFor(
 // One cursor, one relation, a bounded query string.
 
 /** How many linked-parent ids the reverse read considers. A page's worth. */
-const RELATED_ID_CAP = MAX_PAGE_SIZE;
+export const RELATED_ID_CAP = MAX_PAGE_SIZE;
 
 /** Read a page's worth of parent ids for a reverse link lookup, ordered/capped. */
 async function reverseLinkIds(
@@ -2267,7 +2268,7 @@ async function reverseLinkIds(
   organisationId: string,
   entityType: LinkEntityType,
   entityId: string,
-): Promise<string[] | null> {
+): Promise<{ ids: string[]; truncated: boolean } | null> {
   const { data, error } = await supabase
     .from(linkTable)
     .select("parent_id")
@@ -2277,12 +2278,16 @@ async function reverseLinkIds(
     .is("deleted_at", null)
     .order("created_at", { ascending: false })
     .order("id", { ascending: true })
-    .limit(RELATED_ID_CAP);
+    .limit(RELATED_ID_CAP + 1);
   if (error) {
     console.error(`[crm] ${linkTable} reverse lookup failed:`, error.message);
     return null;
   }
-  return [...new Set((data ?? []).map((row) => String(row.parent_id)))];
+  const rows = data ?? [];
+  return {
+    ids: [...new Set(rows.slice(0, RELATED_ID_CAP).map((row) => String(row.parent_id)))],
+    truncated: rows.length > RELATED_ID_CAP,
+  };
 }
 
 /** The empty page a reverse read returns when nothing links to the record. */
@@ -2307,11 +2312,14 @@ export async function loadTasksForEntity(
 ): Promise<{
   params: ListParams<RelatedTasksSortKey, RelatedTasksFilterKey>;
   page: ListPage<TaskRow>;
+  /** More are linked than RELATED_ID_CAP; only the newest are listed. */
+  truncated?: boolean;
 }> {
   const params = relatedTasksParams(raw);
   const supabase = await createClient();
-  const ids = await reverseLinkIds(supabase, "task_links", organisationId, entityType, entityId);
-  if (ids === null) return { params, page: { outcome: "unavailable" } };
+  const linked = await reverseLinkIds(supabase, "task_links", organisationId, entityType, entityId);
+  if (linked === null) return { params, page: { outcome: "unavailable" } };
+  const { ids, truncated } = linked;
   if (ids.length === 0) return { params, page: emptyRelatedPage<TaskRow>() };
   const page = await fetchListPage<TaskRow, RelatedTasksSortKey, RelatedTasksFilterKey>({
     spec: RELATED_TASKS_LIST,
@@ -2322,7 +2330,7 @@ export async function loadTasksForEntity(
     mapRow: mapTaskRow,
     applyFilters: (query: ListQuery) => query.in("id", ids),
   });
-  return { params, page };
+  return { params, page, truncated };
 }
 
 export async function loadNotesForEntity(
@@ -2333,11 +2341,14 @@ export async function loadNotesForEntity(
 ): Promise<{
   params: ListParams<RelatedNotesSortKey, RelatedNotesFilterKey>;
   page: ListPage<NoteRow>;
+  /** More are linked than RELATED_ID_CAP; only the newest are listed. */
+  truncated?: boolean;
 }> {
   const params = relatedNotesParams(raw);
   const supabase = await createClient();
-  const ids = await reverseLinkIds(supabase, "note_links", organisationId, entityType, entityId);
-  if (ids === null) return { params, page: { outcome: "unavailable" } };
+  const linked = await reverseLinkIds(supabase, "note_links", organisationId, entityType, entityId);
+  if (linked === null) return { params, page: { outcome: "unavailable" } };
+  const { ids, truncated } = linked;
   if (ids.length === 0) return { params, page: emptyRelatedPage<NoteRow>() };
   const page = await fetchListPage<NoteRow, RelatedNotesSortKey, RelatedNotesFilterKey>({
     spec: RELATED_NOTES_LIST,
@@ -2348,7 +2359,7 @@ export async function loadNotesForEntity(
     mapRow: mapNoteRow,
     applyFilters: (query: ListQuery) => query.in("id", ids),
   });
-  return { params, page };
+  return { params, page, truncated };
 }
 
 export async function loadDocumentsForEntity(
@@ -2369,6 +2380,8 @@ export async function loadDocumentsForEntity(
    * attachments untouched, unlike deleting the document.
    */
   linkIds: ReadonlyMap<string, string>;
+  /** More are linked than RELATED_ID_CAP; only the newest are listed. */
+  truncated?: boolean;
 }> {
   const params = relatedDocsParams(raw);
   const supabase = await createClient();
@@ -2384,14 +2397,14 @@ export async function loadDocumentsForEntity(
     .is("deleted_at", null)
     .order("created_at", { ascending: false })
     .order("id", { ascending: true })
-    .limit(RELATED_ID_CAP);
+    .limit(RELATED_ID_CAP + 1);
   if (error) {
     console.error("[crm] document_links reverse lookup failed:", error.message);
     return { params, page: { outcome: "unavailable" }, linkIds: new Map() };
   }
 
   const linkIds = new Map<string, string>();
-  for (const row of data ?? []) {
+  for (const row of (data ?? []).slice(0, RELATED_ID_CAP)) {
     const documentId = String(row.parent_id);
     // First (newest) live link wins; the live-unique index means there is only
     // one anyway, so this is belt over an already-unique set.
@@ -2411,7 +2424,7 @@ export async function loadDocumentsForEntity(
     mapRow: mapDocumentRow,
     applyFilters: (query: ListQuery) => query.in("id", ids),
   });
-  return { params, page, linkIds };
+  return { params, page, linkIds, truncated: (data ?? []).length > RELATED_ID_CAP };
 }
 
 // ---------------------------------------------------------------------------
@@ -2627,7 +2640,7 @@ export async function loadOpenTasksForUser(
  */
 export async function loadLinkOptionGroups(
   organisationId: string,
-): Promise<{ entityType: LinkEntityType; records: { id: string; name: string }[] }[]> {
+): Promise<{ entityType: LinkEntityType; records: { id: string; name: string }[] }[] | null> {
   const tableFor: Record<LinkEntityType, "companies" | "contacts" | "agencies" | "artists" | "venues" | "events"> = {
     company: "companies",
     contact: "contacts",
@@ -2636,10 +2649,12 @@ export async function loadLinkOptionGroups(
     venue: "venues",
     event: "events",
   };
-  return Promise.all(
+  const groups = await Promise.all(
     LINK_ENTITY_TYPES.map(async (entityType) => ({
       entityType,
       records: await loadLinkOptions(tableFor[entityType], organisationId, []),
     })),
   );
+  // One type missing would read as "there are none of those": fail the whole picker.
+  return groups.every((g): g is typeof g & { records: { id: string; name: string }[] } => g.records !== null) ? groups : null;
 }

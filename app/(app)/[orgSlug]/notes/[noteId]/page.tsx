@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CappedNotice, PanelUnavailable } from "@/components/ui/panel-notices";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentOrg, getCurrentUser } from "@/lib/auth";
@@ -6,7 +7,7 @@ import {
   DELETED_RECORD_EXPLANATION,
   getCrmWriteAccess,
 } from "@/lib/crm/write-access";
-import { loadLinkOptionGroups, loadLinksFor, loadNote } from "@/lib/crm/queries";
+import { LINK_PANEL_LIMIT, loadLinkOptionGroups, loadLinksFor, loadNote } from "@/lib/crm/queries";
 import { NOTE_VISIBILITY_LABELS } from "@/lib/crm/task-status";
 import { EntityLinkPicker } from "@/components/crm/entity-link-picker";
 import { deleteNoteAction, restoreNoteAction } from "@/lib/crm/notes";
@@ -128,14 +129,21 @@ export default async function NoteDetailPage({
         </p>
       </section>
 
-      <EntityLinkPicker
-        orgSlug={org.slug}
-        parentTable="notes"
-        parentId={note.id}
-        linked={links}
-        optionGroups={optionGroups}
-        disabledReason={manageBlocked}
-      />
+      {links === null || optionGroups === null ? (
+        <PanelUnavailable title="Linked records" what="this note’s linked records" />
+      ) : (
+        <>
+          {links.length > LINK_PANEL_LIMIT ? <CappedNotice>{`Showing the ${LINK_PANEL_LIMIT} most recently linked records.`}</CappedNotice> : null}
+          <EntityLinkPicker
+            orgSlug={org.slug}
+            parentTable="notes"
+            parentId={note.id}
+            linked={links.slice(0, LINK_PANEL_LIMIT)}
+            optionGroups={optionGroups}
+            disabledReason={manageBlocked}
+          />
+        </>
+      )}
 
       <section className="flex flex-col gap-4 border-t border-rule pt-6">
         <h2 className="text-xl font-bold text-ink">Manage</h2>

@@ -6,7 +6,7 @@ import { loadDeliveryState } from "@/lib/invoices/delivery";
 import { InvoiceDeliveryPanel } from "@/components/invoices/invoice-delivery-panel";
 import { ActionOutcome } from "@/components/ui/action-outcome";
 import { getFinanceReadAccess, getFinanceWriteAccess } from "@/lib/crm/finance-access";
-import { loadLinkOptions } from "@/lib/crm/queries";
+import { loadPickerGroups, loadPickerOption } from "@/lib/invoices/picker-options";
 import { loadInvoice, loadInvoiceSends, loadInvoiceSettings, type InvoiceDetail } from "@/lib/invoices/queries";
 import { parseSnapshot } from "@/lib/invoices/snapshot";
 import { minorToPoundsInput } from "@/lib/format/money";
@@ -66,10 +66,11 @@ export default async function InvoicePage({ params }: PageProps<"/[orgSlug]/invo
   );
 
   if (invoice.status === "draft") {
-    const [companies, contacts, events, settings] = await Promise.all([
-      loadLinkOptions("companies", org.id, []),
-      loadLinkOptions("contacts", org.id, []),
-      loadLinkOptions("events", org.id, []),
+    const initial = editorInitial(invoice);
+    const [pickers, currentRecipient, currentEvent, settings] = await Promise.all([
+      loadPickerGroups(org.id),
+      loadPickerOption(org.id, initial.recipient),
+      loadPickerOption(org.id, initial.eventId),
       loadInvoiceSettings(org.id),
     ]);
     const vatRegistered = settings.outcome === "loaded" && Boolean(settings.settings?.vatNumber);
@@ -81,7 +82,11 @@ export default async function InvoicePage({ params }: PageProps<"/[orgSlug]/invo
           <InvoiceStatusChip status="draft" />
         </div>
         {blocked}
-        <InvoiceEditor orgSlug={org.slug} invoiceId={invoice.id} companies={companies} contacts={contacts} events={events} vatRegistered={vatRegistered} initial={editorInitial(invoice)} disabledReason={disabledReason} />
+        {pickers === null ? (
+          <Alert tone="error">We couldn’t load the recipients and events just now. Refresh the page to try again — nothing has been changed.</Alert>
+        ) : (
+          <InvoiceEditor orgSlug={org.slug} invoiceId={invoice.id} recipients={pickers.recipients} events={pickers.events} currentRecipient={currentRecipient} currentEvent={currentEvent} vatRegistered={vatRegistered} initial={initial} disabledReason={disabledReason} />
+        )}
         <section aria-labelledby="issue-heading" className="flex flex-col gap-3 border-t border-rule pt-6">
           <h2 id="issue-heading" className="text-xl font-bold text-ink">Issue</h2>
           <p className="max-w-prose text-base text-ink-muted">

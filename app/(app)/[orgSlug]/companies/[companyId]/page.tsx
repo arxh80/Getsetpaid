@@ -1,4 +1,5 @@
 import { ActivityTimeline } from "@/components/crm/activity-timeline";
+import { CappedNotice, PanelUnavailable } from "@/components/ui/panel-notices";
 import { RelatedPanel } from "@/components/crm/related-panel";
 import type { RawSearchParams } from "@/lib/list/params";
 import {
@@ -17,6 +18,7 @@ import {
 import {
   loadCompany,
   loadContactsForCompany,
+  LINK_PANEL_LIMIT,
   loadLinkOptions,
 } from "@/lib/crm/queries";
 import { companyTypeLabel } from "@/lib/crm/companies-list";
@@ -177,7 +179,7 @@ export default async function CompanyDetailPage({
     ? await loadLinkOptions(
         "contacts",
         org.id,
-        links.map((l) => l.otherId),
+        (links ?? []).map((l) => l.otherId),
       )
     : [];
 
@@ -291,20 +293,27 @@ export default async function CompanyDetailPage({
         </div>
       </dl>
 
-      <ContactCompanyPanel
-        orgSlug={org.slug}
-        side="company"
-        anchorId={company.id}
-        linked={links.map((link) => ({
-          id: link.otherId,
-          name: link.otherName,
-          isPrimary: link.isPrimary,
-          isDeleted: link.otherDeleted,
-          href: `/${org.slug}/contacts/${link.otherId}`,
-        }))}
-        options={options}
-        disabledReason={panelBlocked}
-      />
+      {links === null || options === null ? (
+        <PanelUnavailable title="Contacts" what="this company’s contacts" />
+      ) : (
+        <>
+          {links.length > LINK_PANEL_LIMIT ? <CappedNotice>{`Showing the first ${LINK_PANEL_LIMIT} linked contacts.`}</CappedNotice> : null}
+        <ContactCompanyPanel
+          orgSlug={org.slug}
+          side="company"
+          anchorId={company.id}
+          linked={links.slice(0, LINK_PANEL_LIMIT).map((link) => ({
+            id: link.otherId,
+            name: link.otherName,
+            isPrimary: link.isPrimary,
+            isDeleted: link.otherDeleted,
+            href: `/${org.slug}/contacts/${link.otherId}`,
+          }))}
+          options={options ?? []}
+          disabledReason={panelBlocked}
+        />
+        </>
+      )}
 
       {/* A FAILED QUERY IS NOT AN EMPTY PANEL. Rendering nothing here
           would tell a user with forty custom fields that they have none,

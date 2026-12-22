@@ -1,4 +1,5 @@
 import { ActivityTimeline } from "@/components/crm/activity-timeline";
+import { CappedNotice, PanelUnavailable } from "@/components/ui/panel-notices";
 import { RelatedPanel } from "@/components/crm/related-panel";
 import type { RawSearchParams } from "@/lib/list/params";
 import {
@@ -19,6 +20,7 @@ import {
   loadAgency,
   loadLinkOptions,
   loadRepresentationsForAgency,
+  LINK_PANEL_LIMIT,
 } from "@/lib/crm/queries";
 import { deleteAgencyAction, restoreAgencyAction } from "@/lib/crm/agencies";
 import {
@@ -306,35 +308,42 @@ export default async function AgencyDetailPage({
         </div>
       </dl>
 
-      <RepresentationPanel
-        orgSlug={org.slug}
-        side="agency"
-        anchorId={agency.id}
-        rows={rows.map((row) => ({
-          id: row.id,
-          artistId: row.artist.id,
-          agencyId: row.agency.id,
-          otherId: row.artist.id,
-          otherName: row.artist.name,
-          otherHref: `/${org.slug}/artists/${row.artist.id}`,
-          otherDeleted: row.artist.deleted,
-          contactId: row.contact?.id ?? null,
-          contactName: row.contact?.name ?? null,
-          contactHref: row.contact ? `/${org.slug}/contacts/${row.contact.id}` : null,
-          contactDeleted: row.contact?.deleted ?? false,
-          role: row.role,
-          territory: row.territory,
-          isExclusive: row.isExclusive,
-          primaryState: row.primaryState,
-          startedAt: row.startedAt,
-          endedAt: row.endedAt,
-          isRemoved: row.deletedAt !== null,
-        }))}
-        otherOptions={artistOptions}
-        contactOptions={contactOptions}
-        recordScoped={recordScoped}
-        disabledReason={panelBlocked}
-      />
+      {rows === null || artistOptions === null || contactOptions === null ? (
+        <PanelUnavailable title="Representation" what="this agency’s representations" />
+      ) : (
+        <>
+          {rows.length > LINK_PANEL_LIMIT ? <CappedNotice>{`Showing the first ${LINK_PANEL_LIMIT} representations.`}</CappedNotice> : null}
+        <RepresentationPanel
+          orgSlug={org.slug}
+          side="agency"
+          anchorId={agency.id}
+          rows={rows.slice(0, LINK_PANEL_LIMIT).map((row) => ({
+            id: row.id,
+            artistId: row.artist.id,
+            agencyId: row.agency.id,
+            otherId: row.artist.id,
+            otherName: row.artist.name,
+            otherHref: `/${org.slug}/artists/${row.artist.id}`,
+            otherDeleted: row.artist.deleted,
+            contactId: row.contact?.id ?? null,
+            contactName: row.contact?.name ?? null,
+            contactHref: row.contact ? `/${org.slug}/contacts/${row.contact.id}` : null,
+            contactDeleted: row.contact?.deleted ?? false,
+            role: row.role,
+            territory: row.territory,
+            isExclusive: row.isExclusive,
+            primaryState: row.primaryState,
+            startedAt: row.startedAt,
+            endedAt: row.endedAt,
+            isRemoved: row.deletedAt !== null,
+          }))}
+          otherOptions={artistOptions ?? []}
+          contactOptions={contactOptions ?? []}
+          recordScoped={recordScoped}
+          disabledReason={panelBlocked}
+        />
+        </>
+      )}
 
       {/* A FAILED QUERY IS NOT AN EMPTY PANEL. Rendering nothing here
           would tell a user with forty custom fields that they have none,
