@@ -157,20 +157,22 @@ const decodeCharRefs = (text: string) =>
     return code <= 0x10ffff ? String.fromCodePoint(code) : ref;
   });
 
-/** An attribute's value, in either quote style, with character references decoded. */
-function attribute(tag: string, name: string): string {
-  const m = tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`));
-  return decodeCharRefs(m?.[1] ?? m?.[2] ?? "");
+const XML_ATTRIBUTE = /\s([^\s=<>"'\/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+
+/** A tag's attributes, in either quote style, with character references decoded. */
+function attributes(tag: string): Map<string, string> {
+  return new Map([...tag.matchAll(XML_ATTRIBUTE)].map((m) => [m[1], decodeCharRefs(m[2] ?? m[3])]));
 }
 
 /** An embedded OLE object, or an external template, frame or sub-document. */
 function hasRiskyRelationship(xml: string): boolean {
   return (xml.match(XML_TAG) ?? []).some((tag) => {
-    const kind = attribute(tag, "Type").split("/").pop();
+    const attrs = attributes(tag);
+    const kind = attrs.get("Type")?.split("/").pop();
     if (kind === "oleObject") return true;
     return (
       (kind === "attachedTemplate" || kind === "frame" || kind === "subDocument") &&
-      attribute(tag, "TargetMode") === "External"
+      attrs.get("TargetMode") === "External"
     );
   });
 }
