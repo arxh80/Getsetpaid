@@ -30,6 +30,7 @@
 // "Delete" invites the user to expect the row to be gone -- which it is not,
 // and must not be.
 
+import { restoreRecord, softDeleteRecord } from "@/lib/crm/record-lifecycle";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
@@ -275,73 +276,27 @@ export async function updateVenueAction(
   return stateFor(result, "Saved.", formData);
 }
 
+const VENUE_RECORD = { table: "venues", noun: "venue", idField: "venueId", permission: PERMISSION };
+
 export async function deleteVenueAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const venueId = field(formData, "venueId");
   // fix round 1, I-2: same omission, hidden field, same line.
-  if (!venueId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`delete venue ${venueId}`, () =>
-    supabase
-      .from("venues")
-      .update({ deleted_at: new Date().toISOString() }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", venueId)
-      .is("deleted_at", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/venues`);
-    revalidatePath(`/${org.slug}/venues/deleted`);
-    revalidatePath(`/${org.slug}/venues/${venueId}`);
-  }
   // SOFT-DELETING A VENUE DOES NOT CLOSE ITS ROOMS, and that is the point of
   // soft delete: restore has to bring the record back as it was. What it does
   // do -- as of 20260829001000 -- is make the rooms unwritable until the venue
   // is restored, which the panel says on the page rather than leaving the user
   // to discover through a refused click.
-  return stateFor(
-    result,
-    "Deleted. It is out of the venues list; its rooms are still here and come back with it.",
-    formData,
-  );
+  return softDeleteRecord(formData, VENUE_RECORD, "Deleted. It is out of the venues list; its rooms are still here and come back with it.");
 }
 
 export async function restoreVenueAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const venueId = field(formData, "venueId");
   // fix round 1, I-2: same omission, hidden field, same line.
-  if (!venueId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`restore venue ${venueId}`, () =>
-    supabase
-      .from("venues")
-      .update({ deleted_at: null }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", venueId)
-      .filter("deleted_at", "not.is", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/venues`);
-    revalidatePath(`/${org.slug}/venues/deleted`);
-    revalidatePath(`/${org.slug}/venues/${venueId}`);
-  }
-  return stateFor(result, "Restored. It is back in the venues list.", formData);
+  return restoreRecord(formData, VENUE_RECORD, "Restored. It is back in the venues list.");
 }
 
 // ---------------------------------------------------------------------------

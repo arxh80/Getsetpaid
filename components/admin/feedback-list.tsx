@@ -1,3 +1,4 @@
+import { NextPageLink } from "@/components/ui/next-page-link";
 import Link from "next/link";
 // The shared empty-value marker (components/ui/absent.tsx). This row rendered
 // a BARE em dash, which one-absent.test.ts's marker census does not catch --
@@ -274,22 +275,7 @@ function NextLink({
     enabled && cursor
       ? buildFeedbackNextHref(basePath, params, raw, cursor)
       : buildFeedbackSelfHref(basePath, params, raw);
-  return (
-    <Link
-      href={href}
-      aria-disabled={enabled ? undefined : true}
-      prefetch={enabled ? undefined : false}
-      className={
-        "inline-flex h-11 items-center border px-4 text-base font-semibold " +
-        "whitespace-nowrap transition-colors duration-[var(--dur-fast)] ease-brand " +
-        (enabled
-          ? "border-rule bg-surface text-ink hover:border-ink hover:bg-shell"
-          : "cursor-not-allowed border-rule bg-surface text-ink-muted")
-      }
-    >
-      Next
-    </Link>
-  );
+  return <NextPageLink href={href} enabled={enabled} />;
 }
 
 export function FeedbackList({

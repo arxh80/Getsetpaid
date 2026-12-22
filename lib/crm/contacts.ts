@@ -43,6 +43,7 @@
 // itself; what is missing is the previous value, and capturing that well is
 // a design, not a line of code.
 
+import { restoreRecord, softDeleteRecord } from "@/lib/crm/record-lifecycle";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
@@ -326,6 +327,8 @@ export async function updateContactAction(
 // Soft delete and restore
 // ---------------------------------------------------------------------------
 
+const CONTACT_RECORD = { table: "contacts", noun: "contact", idField: "contactId", permission: PERMISSION };
+
 /**
  * Soft delete. `deleted_at`, never a hard delete (CLAUDE.md § Non-negotiable
  * rules).
@@ -339,65 +342,19 @@ export async function deleteContactAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const contactId = field(formData, "contactId");
-  if (!contactId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`delete contact ${contactId}`, () =>
-    supabase
-      .from("contacts")
-      .update({ deleted_at: new Date().toISOString() }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", contactId)
-      .is("deleted_at", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/contacts`);
-    revalidatePath(`/${org.slug}/contacts/deleted`);
-    revalidatePath(`/${org.slug}/contacts/${contactId}`);
-  }
   // NO REDIRECT, deliberately. The user stays on the record they just deleted,
   // which now renders its deleted state with a Restore control -- so undo is
   // one click away at the moment people realise they wanted it, rather than a
   // trip to a list they have to know exists. It is also what makes the detail
   // route work for the restore queue, which links straight into it.
-  return stateFor(result, "Deleted. It is no longer in the contacts list.", formData);
+  return softDeleteRecord(formData, CONTACT_RECORD, "Deleted. It is no longer in the contacts list.");
 }
 
 export async function restoreContactAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const contactId = field(formData, "contactId");
-  if (!contactId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`restore contact ${contactId}`, () =>
-    supabase
-      .from("contacts")
-      .update({ deleted_at: null }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", contactId)
-      // Mirror of the delete predicate: restoring a live contact matches
-      // nothing rather than reporting a success that changed nothing.
-      .filter("deleted_at", "not.is", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/contacts`);
-    revalidatePath(`/${org.slug}/contacts/deleted`);
-    revalidatePath(`/${org.slug}/contacts/${contactId}`);
-  }
-  return stateFor(result, "Restored. It is back in the contacts list.", formData);
+  return restoreRecord(formData, CONTACT_RECORD, "Restored. It is back in the contacts list.");
 }
 
 // ---------------------------------------------------------------------------

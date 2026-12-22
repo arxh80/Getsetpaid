@@ -136,6 +136,10 @@ function callArguments(rawSource: string, method: string): string[] {
  */
 const CENSUS_EXEMPT = new Set(["write.ts"]);
 
+/** The CRM read modules as one text, in the order their sections build on each other. */
+const readQueries = () =>
+  ["queries", "event-queries", "operations-queries"].map((name) => read(`lib/crm/${name}.ts`)).join("\n");
+
 const CRM_SOURCES = readdirSync(root + "lib/crm")
   .filter((name) => name.endsWith(".ts") && !CENSUS_EXEMPT.has(name))
   .map((name) => ({ name: `lib/crm/${name}`, text: read(`lib/crm/${name}`) }));
@@ -177,7 +181,9 @@ describe("every mutating call in lib/crm/ asks for the row count", () => {
     // a soft-delete or an edit and passes `{ count: "exact" }`; the assertions
     // below prove it per site. Still a floor, so adding more does not redden it
     // for the wrong reason.
-    expect(sites.length).toBeGreaterThanOrEqual(39);
+    // Nine entities' soft-delete and restore then moved into
+    // record-lifecycle.ts's one `.update(`: eighteen sites became one.
+    expect(sites.length).toBeGreaterThanOrEqual(30);
   });
 
   for (const site of sites) {
@@ -191,7 +197,7 @@ describe("loadLinkOptions does not offer soft-deleted records", () => {
   // Mutation 8 in the review's table: dropping this filter is invisible to the
   // whole suite, and the "Link a company" picker starts listing records the
   // product says are deleted.
-  const queries = read("lib/crm/queries.ts");
+  const queries = readQueries();
   const body = queries.slice(queries.indexOf("export async function loadLinkOptions"));
 
   it("filters deleted_at in the query", () => {
@@ -555,8 +561,6 @@ describe("I-2: a refused write does not throw away what was typed", () => {
 
   for (const action of [
     "updateArtistAction",
-    "deleteArtistAction",
-    "restoreArtistAction",
     "updateRepresentationAction",
     "deleteRepresentationAction",
     "restoreRepresentationAction",
@@ -570,8 +574,6 @@ describe("I-2: a refused write does not throw away what was typed", () => {
 
   for (const action of [
     "updateVenueAction",
-    "deleteVenueAction",
-    "restoreVenueAction",
     "addRoomAction",
     "renameRoomAction",
     "closeRoomAction",
@@ -583,6 +585,12 @@ describe("I-2: a refused write does not throw away what was typed", () => {
       );
     });
   }
+
+  it("the shared delete/restore's missing-id guard carries values", () => {
+    expect(read("lib/crm/record-lifecycle.ts")).toContain(
+      "error: FAILED_MESSAGE, values: echoedValues(formData)",
+    );
+  });
 
   it("setPrimaryRepresentationAction's guard now carries values too", () => {
     // Task 4b fix round 1 left this one alone because the review's I-2
@@ -1021,7 +1029,7 @@ describe("the merge path goes through the shared write vocabulary", () => {
 // planner willing to change its mind. Blunt on purpose, like the rest of this
 // file.
 describe("I-6: every capped reader in lib/crm/queries.ts orders before it caps", () => {
-  const queries = read("lib/crm/queries.ts");
+  const queries = readQueries();
   const lines = queries.split(/\r?\n/);
   const caps = lines
     .map((line, index) => ({ line, index }))
@@ -1195,7 +1203,7 @@ describe("loadVenuesForPicker does not offer soft-deleted venues or rooms", () =
   // review's table: dropping the filter was invisible to the whole suite), one
   // picker along -- and this one matters more, because the record it would
   // start offering is a venue an event would then be SAVED against.
-  const queries = read("lib/crm/queries.ts");
+  const queries = readQueries();
   const body = queries.slice(queries.indexOf("export async function loadVenuesForPicker"));
 
   it("filters deleted_at in the query", () => {
@@ -1249,7 +1257,7 @@ describe("loadEvent serves a soft-deleted event, so restore is reachable", () =>
   // The same rule as every other detail loader, and the one a copy of a LIST
   // query would get wrong: a 404 after deleting is the shape that makes people
   // afraid of the delete button, and the restore list would link into nothing.
-  const queries = read("lib/crm/queries.ts");
+  const queries = readQueries();
   const body = queries.slice(
     defOf(queries, "loadEvent"),
     queries.indexOf("async function lookupPlace("),
@@ -1369,9 +1377,9 @@ describe("the event writes refuse a soft-deleted venue", () => {
     // Belt and braces over the directory-wide census above, because the writes
     // here are the ones a copied file loses first.
     //
-    // SIX SINCE PHASE 3 TASK 5, counted rather than guessed: the three EVENT
-    // writes (update, soft-delete, restore -- there is no DELETE policy on the
-    // table and no grant for one) plus the three LINEUP writes
+    // FOUR, counted rather than guessed: the EVENT update (soft-delete and
+    // restore go through record-lifecycle.ts, asserted by
+    // record-lifecycle.test.ts) plus the three LINEUP writes
     // (updateLineupEntryAction, removeLineupEntryAction,
     // restoreLineupEntryAction). `addLineupEntryAction` inserts and so has
     // none, exactly as `createEventAction` does not.
@@ -1381,8 +1389,8 @@ describe("the event writes refuse a soft-deleted venue", () => {
     // `.update(` appearing here is either a new write that needs its own row
     // in the loop below or a copy nobody meant to make.
     const writes = events.match(/\.update\(/g) ?? [];
-    expect(writes).toHaveLength(6);
-    for (const action of ["updateEventAction", "deleteEventAction", "restoreEventAction"]) {
+    expect(writes).toHaveLength(4);
+    for (const action of ["updateEventAction"]) {
       const body = actionBody(action);
       expect(body, action).toContain(`count: "exact"`);
       expect(body, action).toContain(`.eq("organisation_id", org.id)`);
@@ -1953,7 +1961,7 @@ describe("Task 7: every list on a shared detail route is namespaced AND preserve
     // Asserted over the lines ABOVE each cap, in order, so a reordering is red
     // too. Line-based like its I-6 neighbour, for the same reason: this is a
     // census of a chained builder, and the chain's order is the property.
-    const lines = read("lib/crm/queries.ts").split(/\r?\n/);
+    const lines = readQueries().split(/\r?\n/);
 
     const CAPS = [
       {
@@ -2105,7 +2113,7 @@ describe("the operations write paths pass { count: \"exact\" } (Task 3)", () => 
 });
 
 describe("the operations loaders filter deleted_at correctly (Task 3)", () => {
-  const queries = read("lib/crm/queries.ts");
+  const queries = readQueries();
 
   function slice(from: string, to: string): string {
     const start = queries.indexOf(from);

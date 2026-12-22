@@ -10,8 +10,8 @@ import {
   loadArtistsForPicker,
   loadEvent,
   loadLineupForEvent,
-  loadLinkOptions,
-} from "@/lib/crm/queries";
+} from "@/lib/crm/event-queries";
+import { loadLinkOptions } from "@/lib/crm/queries";
 import {
   getFinanceReadAccess,
   getFinanceWriteAccess,

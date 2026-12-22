@@ -10,12 +10,14 @@ import {
 import { isRecordScopedRole } from "@/lib/crm/record-scope";
 import {
   loadOpenTasksForUser,
-  loadUpcomingEvents,
   OPEN_TASKS_COUNT,
-  UPCOMING_EVENT_COUNT,
   type OpenTaskRow,
+} from "@/lib/crm/operations-queries";
+import {
+  loadUpcomingEvents,
+  UPCOMING_EVENT_COUNT,
   type UpcomingEventRow,
-} from "@/lib/crm/queries";
+} from "@/lib/crm/event-queries";
 import { TaskStatusChip } from "@/components/crm/task-status-chip";
 import { PriorityChip } from "@/components/crm/priority-chip";
 import { formatDateTime } from "@/lib/format/date";

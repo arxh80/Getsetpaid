@@ -21,6 +21,7 @@
 //     states the philosophy: a length cap is not a content rewrite, and
 //     stripping more would silently change what the user typed.
 
+import { restoreRecord, softDeleteRecord } from "@/lib/crm/record-lifecycle";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
@@ -155,64 +156,18 @@ export async function updateNoteAction(
   return stateFor(result, "Saved.", formData);
 }
 
+const NOTE_RECORD = { table: "notes", noun: "note", idField: "noteId", permission: PERMISSION };
+
 export async function deleteNoteAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const noteId = field(formData, "noteId");
-  if (!noteId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`delete note ${noteId}`, () =>
-    supabase
-      .from("notes")
-      .update({ deleted_at: new Date().toISOString() }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", noteId)
-      .is("deleted_at", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/notes`);
-    revalidatePath(`/${org.slug}/notes/deleted`);
-    revalidatePath(`/${org.slug}/notes/${noteId}`);
-  }
-  return stateFor(
-    result,
-    "Deleted. It is out of the notes list; its links come back with it.",
-    formData,
-  );
+  return softDeleteRecord(formData, NOTE_RECORD, "Deleted. It is out of the notes list; its links come back with it.");
 }
 
 export async function restoreNoteAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const noteId = field(formData, "noteId");
-  if (!noteId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`restore note ${noteId}`, () =>
-    supabase
-      .from("notes")
-      .update({ deleted_at: null }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", noteId)
-      .filter("deleted_at", "not.is", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/notes`);
-    revalidatePath(`/${org.slug}/notes/deleted`);
-    revalidatePath(`/${org.slug}/notes/${noteId}`);
-  }
-  return stateFor(result, "Restored. It is back in the notes list.", formData);
+  return restoreRecord(formData, NOTE_RECORD, "Restored. It is back in the notes list.");
 }

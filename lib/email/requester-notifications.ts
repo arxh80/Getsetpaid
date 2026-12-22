@@ -98,6 +98,36 @@ export interface Pending {
 
 export type NoticeRefusal = "content_refused" | "no_recipient";
 
+/**
+ * The stamp and refusal of one notice whose sent state the database keeps
+ * through mark_notices_delivered() / mark_notices_undeliverable().
+ */
+export function noticeHandlers(notice: string, subjectId: string): Pick<Required<Pending>, "stamp" | "refuse"> {
+  return {
+    stamp: async () => {
+      const { data, error } = await createServiceClient().rpc("mark_notices_delivered", {
+        p_notice: notice,
+        p_subject_ids: [subjectId],
+      });
+      if (error) return { error: { message: error.message } };
+      // 0 = the subject left the state its email is about between the read and
+      // the stamp. Reported as a failure so it is visible; the resolver will
+      // not offer it again, so it is not re-sent.
+      if (data !== 1) return { error: { message: `stamped ${String(data)} of 1 (the subject's state changed)` } };
+      return { error: null };
+    },
+    // A deterministic refusal, recorded once so the notice leaves the queue.
+    refuse: async (reason: NoticeRefusal) => {
+      const { error } = await createServiceClient().rpc("mark_notices_undeliverable", {
+        p_notice: notice,
+        p_subject_ids: [subjectId],
+        p_reason: reason,
+      });
+      return { error: error ? { message: error.message } : null };
+    },
+  };
+}
+
 async function recordRefusal(label: string, row: Pending, reason: NoticeRefusal): Promise<void> {
   if (!row.refuse) return;
   const { error } = await row.refuse(reason);

@@ -16,11 +16,8 @@ import {
   DELETED_RECORD_EXPLANATION,
   getCrmWriteAccess,
 } from "@/lib/crm/write-access";
-import {
-  loadEventsForVenue,
-  loadRoomsForVenue,
-  loadVenue,
-} from "@/lib/crm/queries";
+import { loadEventsForVenue } from "@/lib/crm/event-queries";
+import { loadRoomsForVenue, loadVenue } from "@/lib/crm/queries";
 import {
   VENUE_EVENTS_LIST,
   type EventRow,

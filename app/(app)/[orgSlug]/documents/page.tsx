@@ -9,7 +9,7 @@ import {
   loadDocumentLinks,
   loadUploaderNames,
   type DocumentLinkTarget,
-} from "@/lib/crm/queries";
+} from "@/lib/crm/operations-queries";
 import { ScanStatusChip } from "@/components/crm/scan-status-chip";
 import {
   DocumentDownloadLink,

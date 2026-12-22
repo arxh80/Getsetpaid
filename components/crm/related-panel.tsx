@@ -7,7 +7,7 @@ import {
   loadNotesForEntity,
   loadTasksForEntity,
   RELATED_ID_CAP,
-} from "@/lib/crm/queries";
+} from "@/lib/crm/operations-queries";
 import {
   RELATED_DOCS_LIST,
   RELATED_NOTES_LIST,

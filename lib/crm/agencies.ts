@@ -43,6 +43,7 @@
 // A one-field form looks thin and is correct; adding a `website` column so the
 // form has three inputs would be a schema decision made for a layout reason.
 
+import { restoreRecord, softDeleteRecord } from "@/lib/crm/record-lifecycle";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
@@ -196,6 +197,8 @@ export async function updateAgencyAction(
   return stateFor(result, "Saved.", formData);
 }
 
+const AGENCY_RECORD = { table: "agencies", noun: "agency", idField: "agencyId", permission: PERMISSION };
+
 /**
  * Soft delete. `deleted_at`, never a hard delete.
  *
@@ -215,65 +218,15 @@ export async function deleteAgencyAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const agencyId = field(formData, "agencyId");
-  if (!agencyId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`delete agency ${agencyId}`, () =>
-    supabase
-      .from("agencies")
-      .update({ deleted_at: new Date().toISOString() }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", agencyId)
-      .is("deleted_at", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/agencies`);
-    revalidatePath(`/${org.slug}/agencies/deleted`);
-    revalidatePath(`/${org.slug}/agencies/${agencyId}`);
-  }
   // NO REDIRECT, deliberately. The user stays on the record they just deleted,
   // which now renders its deleted state with a Restore control -- so undo is
   // one click away at the moment people realise they wanted it.
-  return stateFor(
-    result,
-    "Deleted. It is no longer in the agencies list; the representations it holds are still recorded.",
-    formData,
-  );
+  return softDeleteRecord(formData, AGENCY_RECORD, "Deleted. It is no longer in the agencies list; the representations it holds are still recorded.");
 }
 
 export async function restoreAgencyAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const agencyId = field(formData, "agencyId");
-  if (!agencyId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`restore agency ${agencyId}`, () =>
-    supabase
-      .from("agencies")
-      .update({ deleted_at: null }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", agencyId)
-      // Mirror of the delete predicate: restoring a live agency matches
-      // nothing rather than reporting a success that changed nothing.
-      .filter("deleted_at", "not.is", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/agencies`);
-    revalidatePath(`/${org.slug}/agencies/deleted`);
-    revalidatePath(`/${org.slug}/agencies/${agencyId}`);
-  }
-  return stateFor(result, "Restored. It is back in the agencies list.", formData);
+  return restoreRecord(formData, AGENCY_RECORD, "Restored. It is back in the agencies list.");
 }

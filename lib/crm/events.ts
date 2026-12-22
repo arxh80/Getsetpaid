@@ -94,6 +94,7 @@
 // since closed, so refusing one here would break the thing the column exists
 // for.
 
+import { restoreRecord, softDeleteRecord } from "@/lib/crm/record-lifecycle";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
@@ -518,17 +519,12 @@ export async function updateEventAction(
   return stateFor(result, "Saved.", formData);
 }
 
+const EVENT_RECORD = { table: "events", noun: "event", idField: "eventId", permission: PERMISSION };
+
 export async function deleteEventAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const eventId = field(formData, "eventId");
-  if (!eventId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
   // NO VENUE CHECK ON DELETE OR RESTORE, deliberately. Neither touches
   // `venue_id`, and refusing to delete an event because its venue has been
   // deleted would leave the user with a record they cannot remove and an
@@ -561,59 +557,18 @@ export async function deleteEventAction(
   // and it is a RETENTION/ERASURE problem for the Phase 7+ DSR workflow, which
   // is where FOLLOW-UPS.md now files it -- alongside the other five entity
   // types, and now events.
-  const supabase = await createClient();
-  const result = await commitWrite(`delete event ${eventId}`, () =>
-    supabase
-      .from("events")
-      .update({ deleted_at: new Date().toISOString() }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", eventId)
-      .is("deleted_at", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/events`);
-    revalidatePath(`/${org.slug}/events/deleted`);
-    revalidatePath(`/${org.slug}/events/${eventId}`);
-  }
   // SAYS WHAT ELSE WENT WITH IT. 20260901011000 leaves a lineup row unreachable
   // for writes while its parent event is soft-deleted, so a deleted event is a
   // deleted bill and not just a deleted date -- and the user finds that out
   // here rather than through a refused click on the restored record.
-  return stateFor(
-    result,
-    "Deleted. It is out of the events list; its lineup comes back with it.",
-    formData,
-  );
+  return softDeleteRecord(formData, EVENT_RECORD, "Deleted. It is out of the events list; its lineup comes back with it.");
 }
 
 export async function restoreEventAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const eventId = field(formData, "eventId");
-  if (!eventId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`restore event ${eventId}`, () =>
-    supabase
-      .from("events")
-      .update({ deleted_at: null }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", eventId)
-      .filter("deleted_at", "not.is", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/events`);
-    revalidatePath(`/${org.slug}/events/deleted`);
-    revalidatePath(`/${org.slug}/events/${eventId}`);
-  }
-  return stateFor(result, "Restored. It is back in the events list.", formData);
+  return restoreRecord(formData, EVENT_RECORD, "Restored. It is back in the events list.");
 }
 
 // ---------------------------------------------------------------------------

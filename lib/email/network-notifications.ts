@@ -52,8 +52,8 @@ import "server-only";
 
 import {
   deliverEach,
+  noticeHandlers,
   REQUESTER_NOTICE_LIMIT,
-  type NoticeRefusal,
   type Pending,
   type RequesterNoticeResult,
 } from "@/lib/email/requester-notifications";
@@ -81,35 +81,6 @@ const CONNECTION_BUILDERS = {
   connection_declined: buildConnectionDeclinedNotice,
 } as const;
 
-function stampOne(notice: ConnectionNotice, id: string) {
-  return async () => {
-    const service = createServiceClient();
-    const { data, error } = await service.rpc("mark_notices_delivered", {
-      p_notice: notice,
-      p_subject_ids: [id],
-    });
-    if (error) return { error: { message: error.message } };
-    // 0 = the subject left the state its email is about between the read and
-    // the stamp. Reported as a failure so it is visible; the resolver will not
-    // offer it again, so it is not re-sent.
-    if (data !== 1) return { error: { message: `stamped ${String(data)} of 1 (the subject's state changed)` } };
-    return { error: null };
-  };
-}
-
-/** A deterministic refusal, recorded once so the notice leaves the queue (I2, 20261018000000). */
-function refuseOne(notice: ConnectionNotice, id: string) {
-  return async (reason: NoticeRefusal) => {
-    const service = createServiceClient();
-    const { error } = await service.rpc("mark_notices_undeliverable", {
-      p_notice: notice,
-      p_subject_ids: [id],
-      p_reason: reason,
-    });
-    return { error: error ? { message: error.message } : null };
-  };
-}
-
 export async function deliverConnectionRequestNotifications(
   limit: number = REQUESTER_NOTICE_LIMIT,
 ): Promise<RequesterNoticeResult> {
@@ -132,8 +103,7 @@ export async function deliverConnectionRequestNotifications(
         organisationSlug: row.organisation_slug,
         siteUrl: origin,
       }),
-    stamp: stampOne(row.notice, row.request_id),
-    refuse: refuseOne(row.notice, row.request_id),
+    ...noticeHandlers(row.notice, row.request_id),
   }));
   return deliverEach("connection-request notice", rows);
 }

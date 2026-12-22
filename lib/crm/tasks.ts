@@ -29,6 +29,7 @@
 // lib/crm/links.ts's addLinkAction/removeLinkAction, authorised on this same
 // `manage_tasks` key. This file writes the task ROW only.
 
+import { restoreRecord, softDeleteRecord } from "@/lib/crm/record-lifecycle";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
@@ -264,66 +265,20 @@ export async function updateTaskAction(
   return stateFor(result, "Saved.", formData);
 }
 
+const TASK_RECORD = { table: "tasks", noun: "task", idField: "taskId", permission: TASK_PERMISSION };
+
 export async function deleteTaskAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, TASK_PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const taskId = field(formData, "taskId");
-  if (!taskId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`delete task ${taskId}`, () =>
-    supabase
-      .from("tasks")
-      .update({ deleted_at: new Date().toISOString() }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", taskId)
-      .is("deleted_at", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/tasks`);
-    revalidatePath(`/${org.slug}/tasks/deleted`);
-    revalidatePath(`/${org.slug}/tasks/${taskId}`);
-  }
-  return stateFor(
-    result,
-    "Deleted. It is out of the tasks list; its links come back with it.",
-    formData,
-  );
+  return softDeleteRecord(formData, TASK_RECORD, "Deleted. It is out of the tasks list; its links come back with it.");
 }
 
 export async function restoreTaskAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, TASK_PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const taskId = field(formData, "taskId");
-  if (!taskId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`restore task ${taskId}`, () =>
-    supabase
-      .from("tasks")
-      .update({ deleted_at: null }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", taskId)
-      .filter("deleted_at", "not.is", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/tasks`);
-    revalidatePath(`/${org.slug}/tasks/deleted`);
-    revalidatePath(`/${org.slug}/tasks/${taskId}`);
-  }
-  return stateFor(result, "Restored. It is back in the tasks list.", formData);
+  return restoreRecord(formData, TASK_RECORD, "Restored. It is back in the tasks list.");
 }
 
 // ---------------------------------------------------------------------------
@@ -529,64 +484,18 @@ export async function updateMeetingAction(
   return stateFor(result, "Saved.", formData);
 }
 
+const MEETING_RECORD = { table: "meetings", noun: "meeting", idField: "meetingId", permission: MEETING_PERMISSION };
+
 export async function deleteMeetingAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, MEETING_PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const meetingId = field(formData, "meetingId");
-  if (!meetingId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`delete meeting ${meetingId}`, () =>
-    supabase
-      .from("meetings")
-      .update({ deleted_at: new Date().toISOString() }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", meetingId)
-      .is("deleted_at", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/meetings`);
-    revalidatePath(`/${org.slug}/meetings/deleted`);
-    revalidatePath(`/${org.slug}/meetings/${meetingId}`);
-  }
-  return stateFor(
-    result,
-    "Deleted. It is out of the meetings list; its links come back with it.",
-    formData,
-  );
+  return softDeleteRecord(formData, MEETING_RECORD, "Deleted. It is out of the meetings list; its links come back with it.");
 }
 
 export async function restoreMeetingAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, MEETING_PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const meetingId = field(formData, "meetingId");
-  if (!meetingId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`restore meeting ${meetingId}`, () =>
-    supabase
-      .from("meetings")
-      .update({ deleted_at: null }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", meetingId)
-      .filter("deleted_at", "not.is", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/meetings`);
-    revalidatePath(`/${org.slug}/meetings/deleted`);
-    revalidatePath(`/${org.slug}/meetings/${meetingId}`);
-  }
-  return stateFor(result, "Restored. It is back in the meetings list.", formData);
+  return restoreRecord(formData, MEETING_RECORD, "Restored. It is back in the meetings list.");
 }
