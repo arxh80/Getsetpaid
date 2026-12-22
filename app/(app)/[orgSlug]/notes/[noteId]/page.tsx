@@ -7,7 +7,12 @@ import {
   DELETED_RECORD_EXPLANATION,
   getCrmWriteAccess,
 } from "@/lib/crm/write-access";
-import { LINK_PANEL_LIMIT, loadLinkOptionGroups, loadLinksFor, loadNote } from "@/lib/crm/queries";
+import { LINK_PANEL_LIMIT } from "@/lib/crm/queries";
+import {
+  loadLinkOptionGroups,
+  loadLinksFor,
+  loadNote,
+} from "@/lib/crm/operations-queries";
 import { NOTE_VISIBILITY_LABELS } from "@/lib/crm/task-status";
 import { EntityLinkPicker } from "@/components/crm/entity-link-picker";
 import { deleteNoteAction, restoreNoteAction } from "@/lib/crm/notes";

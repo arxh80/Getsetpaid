@@ -1,5 +1,5 @@
 import type { CurrentOrg } from "@/lib/auth";
-import { loadVenuesForPicker } from "@/lib/crm/queries";
+import { loadVenuesForPicker } from "@/lib/crm/event-queries";
 import { EventForm } from "@/components/crm/event-form";
 import { newRecordPage } from "@/components/crm/new-record-page";
 

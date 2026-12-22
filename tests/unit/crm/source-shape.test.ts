@@ -136,6 +136,10 @@ function callArguments(rawSource: string, method: string): string[] {
  */
 const CENSUS_EXEMPT = new Set(["write.ts"]);
 
+/** The CRM read modules as one text, in the order their sections build on each other. */
+const readQueries = () =>
+  ["queries", "event-queries", "operations-queries"].map((name) => read(`lib/crm/${name}.ts`)).join("\n");
+
 const CRM_SOURCES = readdirSync(root + "lib/crm")
   .filter((name) => name.endsWith(".ts") && !CENSUS_EXEMPT.has(name))
   .map((name) => ({ name: `lib/crm/${name}`, text: read(`lib/crm/${name}`) }));
@@ -193,7 +197,7 @@ describe("loadLinkOptions does not offer soft-deleted records", () => {
   // Mutation 8 in the review's table: dropping this filter is invisible to the
   // whole suite, and the "Link a company" picker starts listing records the
   // product says are deleted.
-  const queries = read("lib/crm/queries.ts");
+  const queries = readQueries();
   const body = queries.slice(queries.indexOf("export async function loadLinkOptions"));
 
   it("filters deleted_at in the query", () => {
@@ -1025,7 +1029,7 @@ describe("the merge path goes through the shared write vocabulary", () => {
 // planner willing to change its mind. Blunt on purpose, like the rest of this
 // file.
 describe("I-6: every capped reader in lib/crm/queries.ts orders before it caps", () => {
-  const queries = read("lib/crm/queries.ts");
+  const queries = readQueries();
   const lines = queries.split(/\r?\n/);
   const caps = lines
     .map((line, index) => ({ line, index }))
@@ -1199,7 +1203,7 @@ describe("loadVenuesForPicker does not offer soft-deleted venues or rooms", () =
   // review's table: dropping the filter was invisible to the whole suite), one
   // picker along -- and this one matters more, because the record it would
   // start offering is a venue an event would then be SAVED against.
-  const queries = read("lib/crm/queries.ts");
+  const queries = readQueries();
   const body = queries.slice(queries.indexOf("export async function loadVenuesForPicker"));
 
   it("filters deleted_at in the query", () => {
@@ -1253,7 +1257,7 @@ describe("loadEvent serves a soft-deleted event, so restore is reachable", () =>
   // The same rule as every other detail loader, and the one a copy of a LIST
   // query would get wrong: a 404 after deleting is the shape that makes people
   // afraid of the delete button, and the restore list would link into nothing.
-  const queries = read("lib/crm/queries.ts");
+  const queries = readQueries();
   const body = queries.slice(
     defOf(queries, "loadEvent"),
     queries.indexOf("async function lookupPlace("),
@@ -1957,7 +1961,7 @@ describe("Task 7: every list on a shared detail route is namespaced AND preserve
     // Asserted over the lines ABOVE each cap, in order, so a reordering is red
     // too. Line-based like its I-6 neighbour, for the same reason: this is a
     // census of a chained builder, and the chain's order is the property.
-    const lines = read("lib/crm/queries.ts").split(/\r?\n/);
+    const lines = readQueries().split(/\r?\n/);
 
     const CAPS = [
       {
@@ -2109,7 +2113,7 @@ describe("the operations write paths pass { count: \"exact\" } (Task 3)", () => 
 });
 
 describe("the operations loaders filter deleted_at correctly (Task 3)", () => {
-  const queries = read("lib/crm/queries.ts");
+  const queries = readQueries();
 
   function slice(from: string, to: string): string {
     const start = queries.indexOf(from);

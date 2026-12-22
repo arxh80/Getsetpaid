@@ -1,5 +1,9 @@
 import type { CurrentOrg } from "@/lib/auth";
-import { loadEvent, loadVenuesForPicker, type EventDetail } from "@/lib/crm/queries";
+import {
+  loadEvent,
+  loadVenuesForPicker,
+  type EventDetail,
+} from "@/lib/crm/event-queries";
 import { instantToLondonWallClock } from "@/lib/format/date";
 import { EventForm } from "@/components/crm/event-form";
 import { editRecordPage } from "@/components/crm/edit-record-page";

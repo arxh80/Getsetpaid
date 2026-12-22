@@ -18,11 +18,11 @@ import {
 } from "@/lib/crm/write-access";
 import {
   loadArtist,
-  loadEventsForArtist,
   loadLinkOptions,
   loadRepresentationsForArtist,
   LINK_PANEL_LIMIT,
 } from "@/lib/crm/queries";
+import { loadEventsForArtist } from "@/lib/crm/event-queries";
 import {
   ARTIST_EVENTS_LIST,
   type ArtistEventsSortKey,

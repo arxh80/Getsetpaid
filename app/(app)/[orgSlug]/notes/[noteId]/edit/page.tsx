@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentOrg, getCurrentUser } from "@/lib/auth";
 import { getCrmWriteAccess } from "@/lib/crm/write-access";
-import { loadNote } from "@/lib/crm/queries";
+import { loadNote } from "@/lib/crm/operations-queries";
 import { notePreview } from "@/lib/crm/notes-list";
 import { NoteForm } from "@/components/crm/note-form";
 import { Alert } from "@/components/ui/alert";
