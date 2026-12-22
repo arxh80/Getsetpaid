@@ -541,9 +541,9 @@ export async function fetchListPage<
   //     request O(tenant) (the header's leakproofness note), so the term is
   //     what is metered.
   //
-  // consumeRateLimit() is cache()-wrapped, so one user request that fans out
-  // into several metered reads (the command palette's per-entity fan-out)
-  // costs ONE unit per category. A refusal returns before any query is
+  // One user request that fans out into several metered reads (the command
+  // palette's per-entity fan-out) costs ONE unit per category -- see
+  // lib/security/rate-limit.ts for how. A refusal returns before any query is
   // built: the refused request must not cost the database the very work the
   // limit exists to bound.
   //

@@ -15,18 +15,23 @@ import "server-only";
 // fail-closed error posture.
 //
 // ===========================================================================
-// ONE CONSUME PER REQUEST PER CATEGORY -- cache(), NOT A FLAG
+// ONE CONSUME PER USER REQUEST PER CATEGORY
 // ===========================================================================
 // A single user-visible request can fan out into several metered reads: the
 // command palette runs one fetchListPage per palette entity for ONE
 // keystroke's search, and a future page could carry two searched lists. The
-// budget meters USER requests, not internal fan-out -- so the consume is
-// cache()-wrapped (React's per-request memoisation, the same mechanism
-// isSuperuser() uses), which collapses every same-category call inside one
-// render/action into one counted unit. An opt-out flag on fetchListPage was
-// considered and rejected: lib/list/query.ts's own TABLES_WITHOUT_SOFT_DELETE
-// comment explains why escapes are keyed sets, never caller-supplied flags,
-// and a metering opt-out is the same shape of hole.
+// budget meters USER requests, not internal fan-out, and two things collapse
+// the fan-out into one counted unit:
+//
+//   * during a render, cache() (React's per-request memoisation, the same
+//     mechanism isSuperuser() uses);
+//   * in a server action or route handler, where cache() passes straight
+//     through, asOneRateLimitUnit() around the fan-out.
+//
+// An opt-out flag on fetchListPage was considered and rejected:
+// lib/list/query.ts's own TABLES_WITHOUT_SOFT_DELETE comment explains why
+// escapes are keyed sets, never caller-supplied flags. Neither mechanism above
+// can skip the meter: the first call of a unit always consumes.
 //
 // ===========================================================================
 // FAIL CLOSED
@@ -40,6 +45,7 @@ import "server-only";
 // so a real outage reads as a spike of refusals in the server log, not a
 // mystery.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 
@@ -108,6 +114,62 @@ export type RateLimitVerdict =
  */
 const FAIL_CLOSED_RETRY_SECONDS = 60;
 
+const oneUnit = new AsyncLocalStorage<Map<string, Promise<RateLimitVerdict>>>();
+
+/**
+ * Run `fanOut` as one user request: every consume inside it for the same
+ * category and organisation shares the first one's verdict.
+ */
+export function asOneRateLimitUnit<T>(fanOut: () => Promise<T>): Promise<T> {
+  return oneUnit.run(new Map(), fanOut);
+}
+
+async function consume(
+  category: RateLimitCategory,
+  organisationId?: string,
+): Promise<RateLimitVerdict> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("consume_rate_limit", {
+    p_category: category,
+    ...(organisationId !== undefined
+      ? { p_organisation_id: organisationId }
+      : {}),
+  });
+
+  if (error) {
+    console.error(
+      `[rate-limit] consume_rate_limit(${category}) failed; failing CLOSED (refusing the request):`,
+      error.message,
+    );
+    return { allowed: false, retryAfterSeconds: FAIL_CLOSED_RETRY_SECONDS };
+  }
+
+  // The RPC returns one row. Anything else is a contract break -- treated
+  // as an error, in the closed direction.
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | { allowed?: unknown; retry_after_seconds?: unknown }
+    | undefined;
+
+  if (!row || typeof row.allowed !== "boolean") {
+    console.error(
+      `[rate-limit] consume_rate_limit(${category}) returned an unexpected shape; failing CLOSED.`,
+    );
+    return { allowed: false, retryAfterSeconds: FAIL_CLOSED_RETRY_SECONDS };
+  }
+
+  if (row.allowed) return { allowed: true };
+
+  return {
+    allowed: false,
+    retryAfterSeconds:
+      typeof row.retry_after_seconds === "number" &&
+      Number.isFinite(row.retry_after_seconds) &&
+      row.retry_after_seconds >= 0
+        ? row.retry_after_seconds
+        : FAIL_CLOSED_RETRY_SECONDS,
+  };
+}
+
 /**
  * Count this request against the caller's own budget for `category` and say
  * whether it may proceed. One counted unit per request per category (see the
@@ -115,49 +177,11 @@ const FAIL_CLOSED_RETRY_SECONDS = 60;
  * "try again in …" copy a 429-shaped refusal owes the person reading it.
  */
 export const consumeRateLimit = cache(
-  async (
-    category: RateLimitCategory,
-    organisationId?: string,
-  ): Promise<RateLimitVerdict> => {
-    const supabase = await createClient();
-    const { data, error } = await supabase.rpc("consume_rate_limit", {
-      p_category: category,
-      ...(organisationId !== undefined
-        ? { p_organisation_id: organisationId }
-        : {}),
-    });
-
-    if (error) {
-      console.error(
-        `[rate-limit] consume_rate_limit(${category}) failed; failing CLOSED (refusing the request):`,
-        error.message,
-      );
-      return { allowed: false, retryAfterSeconds: FAIL_CLOSED_RETRY_SECONDS };
-    }
-
-    // The RPC returns one row. Anything else is a contract break -- treated
-    // as an error, in the closed direction.
-    const row = (Array.isArray(data) ? data[0] : data) as
-      | { allowed?: unknown; retry_after_seconds?: unknown }
-      | undefined;
-
-    if (!row || typeof row.allowed !== "boolean") {
-      console.error(
-        `[rate-limit] consume_rate_limit(${category}) returned an unexpected shape; failing CLOSED.`,
-      );
-      return { allowed: false, retryAfterSeconds: FAIL_CLOSED_RETRY_SECONDS };
-    }
-
-    if (row.allowed) return { allowed: true };
-
-    return {
-      allowed: false,
-      retryAfterSeconds:
-        typeof row.retry_after_seconds === "number" &&
-        Number.isFinite(row.retry_after_seconds) &&
-        row.retry_after_seconds >= 0
-          ? row.retry_after_seconds
-          : FAIL_CLOSED_RETRY_SECONDS,
-    };
+  (category: RateLimitCategory, organisationId?: string): Promise<RateLimitVerdict> => {
+    const unit = oneUnit.getStore();
+    const key = `${category}:${organisationId ?? ""}`;
+    const verdict = unit?.get(key) ?? consume(category, organisationId);
+    unit?.set(key, verdict);
+    return verdict;
   },
 );

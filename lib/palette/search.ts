@@ -46,6 +46,7 @@ import {
   type PaletteRecordHit,
   type PaletteSearchResult,
 } from "@/lib/palette/results";
+import { asOneRateLimitUnit } from "@/lib/security/rate-limit";
 
 /**
  * ListParams for one palette read, THROUGH `parseListParams` rather than
@@ -99,29 +100,31 @@ export async function searchPaletteAction(
   const org = await getCurrentOrg(orgSlug);
   if (!org) return { outcome: "unavailable" };
 
-  const pages = await Promise.all(
-    PALETTE_ENTITIES.map((def) =>
-      fetchListPage<PaletteRecordHit, string, string>({
-        spec: def.spec,
-        params: paletteParams(def.spec, q),
-        organisationId: org.id,
-        table: def.table,
-        select: def.select,
-        mapRow: (raw) => ({
-          id: String(raw.id),
-          label: String(raw[def.labelColumn] ?? ""),
-          detail: hitDetail(def, raw),
-          href: `/${org.slug}/${def.key}/${String(raw.id)}`,
+  // ONE keystroke's search is ONE metered unit, however many entities it fans
+  // out to. cache() does not memoise inside a server action, so the fan-out
+  // says so itself.
+  const pages = await asOneRateLimitUnit(() =>
+    Promise.all(
+      PALETTE_ENTITIES.map((def) =>
+        fetchListPage<PaletteRecordHit, string, string>({
+          spec: def.spec,
+          params: paletteParams(def.spec, q),
+          organisationId: org.id,
+          table: def.table,
+          select: def.select,
+          mapRow: (raw) => ({
+            id: String(raw.id),
+            label: String(raw[def.labelColumn] ?? ""),
+            detail: hitDetail(def, raw),
+            href: `/${org.slug}/${def.key}/${String(raw.id)}`,
+          }),
         }),
-      }),
+      ),
     ),
   );
 
-  // ONE keystroke's search is ONE metered unit, however many entities it fans
-  // out to: consumeRateLimit() is cache()-wrapped, so the first fetchListPage
-  // consumed the caller's 'search' budget and every sibling read the same
-  // verdict. A refusal therefore refuses ALL groups at once, and the palette
-  // owes the honest sentence rather than the "try again in a moment" the
+  // Every group shares the one verdict, so a refusal refuses ALL groups at
+  // once, and the palette owes the honest sentence rather than the "try again in a moment" the
   // unavailable state renders (SECURITY.md § 5).
   const limited = pages.find((page) => page.outcome === "rate_limited");
   if (limited && limited.outcome === "rate_limited") {
