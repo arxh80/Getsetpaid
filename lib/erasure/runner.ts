@@ -91,6 +91,8 @@ export async function runPendingErasureJobs(): Promise<ErasureRunnerOutcome> {
 
   while (claimed < MAX_JOBS_PER_RUN && Date.now() - startedAt < WALL_CLOCK_BUDGET_MS) {
     const job = await claimNext(supabase);
+    // A queue that cannot be read is not an empty one.
+    if (job === "unavailable") return { outcome: "unavailable", claimed, succeeded, failed };
     if (job === null) break;
     claimed += 1;
 
@@ -120,11 +122,11 @@ export async function runPendingErasureJobs(): Promise<ErasureRunnerOutcome> {
   return { outcome: "ok", claimed, succeeded, failed };
 }
 
-async function claimNext(supabase: ServiceClient): Promise<ClaimedJob | null> {
+async function claimNext(supabase: ServiceClient): Promise<ClaimedJob | "unavailable" | null> {
   const { data, error } = await supabase.rpc("claim_erasure_job");
   if (error) {
     console.error("[erasure] a job could not be claimed:", error.message);
-    return null;
+    return "unavailable";
   }
   const rows = (data ?? []) as ClaimedJob[];
   return rows.length > 0 ? rows[0] : null;
