@@ -32,6 +32,7 @@
 // auditing -- before/after diffs, their retention, and the viewer that reads
 // them -- is Phase 7's feature.
 
+import { restoreRecord, softDeleteRecord } from "@/lib/crm/record-lifecycle";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
@@ -303,70 +304,24 @@ export async function updateArtistAction(
   return stateFor(result, "Saved.", formData);
 }
 
+const ARTIST_RECORD = { table: "artists", noun: "artist", idField: "artistId", permission: PERMISSION };
+
 export async function deleteArtistAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const artistId = field(formData, "artistId");
   // fix round 1, I-2: same omission, hidden field, same line.
-  if (!artistId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`delete artist ${artistId}`, () =>
-    supabase
-      .from("artists")
-      .update({ deleted_at: new Date().toISOString() }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", artistId)
-      .is("deleted_at", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/artists`);
-    revalidatePath(`/${org.slug}/artists/deleted`);
-    revalidatePath(`/${org.slug}/artists/${artistId}`);
-  }
   // NO REDIRECT. The user stays on the record they just deleted, which now
   // renders its deleted state with a Restore control.
-  return stateFor(
-    result,
-    "Deleted. It is out of the artists list; its representations and fee history are still here and come back with it.",
-    formData,
-  );
+  return softDeleteRecord(formData, ARTIST_RECORD, "Deleted. It is out of the artists list; its representations and fee history are still here and come back with it.");
 }
 
 export async function restoreArtistAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const artistId = field(formData, "artistId");
   // fix round 1, I-2: same omission, hidden field, same line.
-  if (!artistId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`restore artist ${artistId}`, () =>
-    supabase
-      .from("artists")
-      .update({ deleted_at: null }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", artistId)
-      .filter("deleted_at", "not.is", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/artists`);
-    revalidatePath(`/${org.slug}/artists/deleted`);
-    revalidatePath(`/${org.slug}/artists/${artistId}`);
-  }
-  return stateFor(result, "Restored. It is back in the artists list.", formData);
+  return restoreRecord(formData, ARTIST_RECORD, "Restored. It is back in the artists list.");
 }
 
 // ---------------------------------------------------------------------------

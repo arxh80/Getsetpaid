@@ -29,6 +29,7 @@
 // because 20260827232510 says in terms that an untyped company is "a
 // legitimate half-entered record".
 
+import { restoreRecord, softDeleteRecord } from "@/lib/crm/record-lifecycle";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
@@ -203,65 +204,23 @@ export async function updateCompanyAction(
   return stateFor(result, "Saved.", formData);
 }
 
+const COMPANY_RECORD = { table: "companies", noun: "company", idField: "companyId", permission: PERMISSION };
+
 export async function deleteCompanyAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const companyId = field(formData, "companyId");
-  if (!companyId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`delete company ${companyId}`, () =>
-    supabase
-      .from("companies")
-      .update({ deleted_at: new Date().toISOString() }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", companyId)
-      .is("deleted_at", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/companies`);
-    revalidatePath(`/${org.slug}/companies/deleted`);
-    revalidatePath(`/${org.slug}/companies/${companyId}`);
-  }
   // SOFT-DELETING A COMPANY DOES NOT UNLINK ITS CONTACTS, and that is the
   // point of soft delete: restore has to bring the record back as it was. The
   // links stay, and the contact detail page marks a linked company that has
   // been deleted rather than hiding it -- hiding it would make the contact
   // look unaffiliated while the row still says otherwise.
-  return stateFor(result, "Deleted. It is no longer in the companies list.", formData);
+  return softDeleteRecord(formData, COMPANY_RECORD, "Deleted. It is no longer in the companies list.");
 }
 
 export async function restoreCompanyAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const auth = await authoriseOrg(field(formData, "orgSlug"), formData, PERMISSION);
-  if (!auth.ok) return auth.state;
-  const org = auth.org;
-
-  const companyId = field(formData, "companyId");
-  if (!companyId) return { error: FAILED_MESSAGE, values: echoedValues(formData) };
-
-  const supabase = await createClient();
-  const result = await commitWrite(`restore company ${companyId}`, () =>
-    supabase
-      .from("companies")
-      .update({ deleted_at: null }, { count: "exact" })
-      .eq("organisation_id", org.id)
-      .eq("id", companyId)
-      .filter("deleted_at", "not.is", null),
-  );
-
-  if (result.outcome === "applied") {
-    revalidatePath(`/${org.slug}/companies`);
-    revalidatePath(`/${org.slug}/companies/deleted`);
-    revalidatePath(`/${org.slug}/companies/${companyId}`);
-  }
-  return stateFor(result, "Restored. It is back in the companies list.", formData);
+  return restoreRecord(formData, COMPANY_RECORD, "Restored. It is back in the companies list.");
 }

@@ -177,7 +177,9 @@ describe("every mutating call in lib/crm/ asks for the row count", () => {
     // a soft-delete or an edit and passes `{ count: "exact" }`; the assertions
     // below prove it per site. Still a floor, so adding more does not redden it
     // for the wrong reason.
-    expect(sites.length).toBeGreaterThanOrEqual(39);
+    // Nine entities' soft-delete and restore then moved into
+    // record-lifecycle.ts's one `.update(`: eighteen sites became one.
+    expect(sites.length).toBeGreaterThanOrEqual(30);
   });
 
   for (const site of sites) {
@@ -555,8 +557,6 @@ describe("I-2: a refused write does not throw away what was typed", () => {
 
   for (const action of [
     "updateArtistAction",
-    "deleteArtistAction",
-    "restoreArtistAction",
     "updateRepresentationAction",
     "deleteRepresentationAction",
     "restoreRepresentationAction",
@@ -570,8 +570,6 @@ describe("I-2: a refused write does not throw away what was typed", () => {
 
   for (const action of [
     "updateVenueAction",
-    "deleteVenueAction",
-    "restoreVenueAction",
     "addRoomAction",
     "renameRoomAction",
     "closeRoomAction",
@@ -583,6 +581,12 @@ describe("I-2: a refused write does not throw away what was typed", () => {
       );
     });
   }
+
+  it("the shared delete/restore's missing-id guard carries values", () => {
+    expect(read("lib/crm/record-lifecycle.ts")).toContain(
+      "error: FAILED_MESSAGE, values: echoedValues(formData)",
+    );
+  });
 
   it("setPrimaryRepresentationAction's guard now carries values too", () => {
     // Task 4b fix round 1 left this one alone because the review's I-2
@@ -1369,9 +1373,9 @@ describe("the event writes refuse a soft-deleted venue", () => {
     // Belt and braces over the directory-wide census above, because the writes
     // here are the ones a copied file loses first.
     //
-    // SIX SINCE PHASE 3 TASK 5, counted rather than guessed: the three EVENT
-    // writes (update, soft-delete, restore -- there is no DELETE policy on the
-    // table and no grant for one) plus the three LINEUP writes
+    // FOUR, counted rather than guessed: the EVENT update (soft-delete and
+    // restore go through record-lifecycle.ts, asserted by
+    // record-lifecycle.test.ts) plus the three LINEUP writes
     // (updateLineupEntryAction, removeLineupEntryAction,
     // restoreLineupEntryAction). `addLineupEntryAction` inserts and so has
     // none, exactly as `createEventAction` does not.
@@ -1381,8 +1385,8 @@ describe("the event writes refuse a soft-deleted venue", () => {
     // `.update(` appearing here is either a new write that needs its own row
     // in the loop below or a copy nobody meant to make.
     const writes = events.match(/\.update\(/g) ?? [];
-    expect(writes).toHaveLength(6);
-    for (const action of ["updateEventAction", "deleteEventAction", "restoreEventAction"]) {
+    expect(writes).toHaveLength(4);
+    for (const action of ["updateEventAction"]) {
       const body = actionBody(action);
       expect(body, action).toContain(`count: "exact"`);
       expect(body, action).toContain(`.eq("organisation_id", org.id)`);
