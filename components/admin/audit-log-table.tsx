@@ -1,3 +1,4 @@
+import { NextPageLink } from "@/components/ui/next-page-link";
 import Link from "next/link";
 import type { Cursor } from "@/lib/list/cursor";
 import type { RawSearchParams } from "@/lib/list/params";
@@ -271,20 +272,5 @@ function NextLink({
     enabled && cursor
       ? buildAuditLogNextHref(basePath, params, raw, cursor)
       : buildAuditLogSelfHref(basePath, params, raw);
-  return (
-    <Link
-      href={href}
-      aria-disabled={enabled ? undefined : true}
-      prefetch={enabled ? undefined : false}
-      className={
-        "inline-flex h-11 items-center border px-4 text-base font-semibold " +
-        "whitespace-nowrap transition-colors duration-[var(--dur-fast)] ease-brand " +
-        (enabled
-          ? "border-rule bg-surface text-ink hover:border-ink hover:bg-shell"
-          : "cursor-not-allowed border-rule bg-surface text-ink-muted")
-      }
-    >
-      Next
-    </Link>
-  );
+  return <NextPageLink href={href} enabled={enabled} />;
 }
