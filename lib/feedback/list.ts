@@ -32,13 +32,10 @@ import "server-only";
 // cross-tenant read of organisation ROWS (Task 3); a slug that resolves to
 // nothing yields an empty page rather than an unfiltered one.
 //
-// DATES ARE UTC CALENDAR DAYS. `from` is inclusive from 00:00Z, `to` is
-// inclusive through 23:59:59Z of that day. The UI renders instants in UK local
-// time (DESIGN/CLAUDE: UTC in the database, UK in the UI), so a row stamped
-// 00:30 BST on the 2nd is a 1st-of-the-month row to this filter. Stated
-// rather than hidden; a timezone-aware day filter is a follow-up for a
-// surface with one reader.
+// DATES ARE UK CALENDAR DAYS, matching how the UI renders each row's instant:
+// `from` starts at London midnight, `to` runs to the following one.
 
+import { londonWallClockToInstant } from "@/lib/format/date";
 import { createClient } from "@/lib/supabase/server";
 import type { Cursor } from "@/lib/list/cursor";
 import { containsPattern, quoteLogicValue } from "@/lib/list/postgrest";
@@ -56,6 +53,15 @@ import {
   type FeedbackCategory,
   type FeedbackStatus,
 } from "@/lib/feedback/contract";
+
+/** The instant London's clock reads 00:00 on `day` (yyyy-mm-dd), `plus` days later. */
+export function londonMidnight(day: string, plus = 0): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + plus);
+  const wall = `${date.toISOString().slice(0, 10)}T00:00`;
+  // shortcut: outside 1900-2200 the helper declines, and UTC midnight will do.
+  return londonWallClockToInstant(wall) ?? `${wall}:00Z`;
+}
 
 export type FeedbackSort = "created_at";
 
@@ -229,8 +235,8 @@ export async function fetchFeedbackPage(params: FeedbackParams): Promise<Feedbac
   if (orgId !== null) query = query.eq("organisation_id", orgId);
   if (filters.category !== null) query = query.eq("category", filters.category);
   if (filters.status !== null) query = query.eq("status", filters.status);
-  if (filters.from !== null) query = query.gte("created_at", `${filters.from}T00:00:00Z`);
-  if (filters.to !== null) query = query.lte("created_at", `${filters.to}T23:59:59.999Z`);
+  if (filters.from !== null) query = query.gte("created_at", londonMidnight(filters.from));
+  if (filters.to !== null) query = query.lt("created_at", londonMidnight(filters.to, 1));
   if (params.list.q !== "") {
     query = query.ilike(FEEDBACK_SPEC.searchColumn, containsPattern(params.list.q));
   }
