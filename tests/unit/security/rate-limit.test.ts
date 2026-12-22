@@ -33,9 +33,27 @@ vi.mock("@/lib/supabase/server", () => ({
       rpc.calls.push({ name, args });
       return rpc.fn(name, args);
     },
+    // An empty table: every filter method chains, and awaiting it resolves.
+    from: () => {
+      const query: object = new Proxy(
+        {},
+        {
+          get: (_target, key) =>
+            key === "then"
+              ? (resolve: (v: unknown) => void) => resolve({ data: [], error: null, count: 0 })
+              : () => query,
+        },
+      );
+      return query;
+    },
   }),
 }));
 
+vi.mock("@/lib/auth", () => ({
+  getCurrentOrg: async () => ({ id: "11111111-2222-4333-8444-555555555555", slug: "acme" }),
+}));
+
+import { searchPaletteAction } from "@/lib/palette/search";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 
 /** The RPC's happy shape: PostgREST returns a `returns table` as an array. */
@@ -239,5 +257,23 @@ describe("consumeRateLimit — the retry hint is never nonsense", () => {
       allowed: false,
       retryAfterSeconds: 3599,
     });
+  });
+});
+
+describe("one palette search", () => {
+  it("counts once, however many entities it reads", async () => {
+    returns([{ allowed: true, retry_after_seconds: 0 }]);
+    await expect(searchPaletteAction("acme", "smith")).resolves.toEqual({ outcome: "results", groups: [] });
+    expect(rpc.calls).toEqual([{ name: "consume_rate_limit", args: { p_category: "search" } }]);
+  });
+  it("counts each search separately and passes a refusal on", async () => {
+    returns([{ allowed: false, retry_after_seconds: 30 }]);
+    for (let i = 0; i < 2; i++) {
+      await expect(searchPaletteAction("acme", "smith")).resolves.toEqual({
+        outcome: "rate_limited",
+        retryAfterSeconds: 30,
+      });
+    }
+    expect(rpc.calls).toHaveLength(2);
   });
 });

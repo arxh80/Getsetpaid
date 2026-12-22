@@ -6,7 +6,9 @@ import { EMPTY_FORM_STATE } from "@/lib/forms";
 import { VAT_RATES, VAT_RATE_LABELS, invoiceTotals, lineAmounts, parseQuantity, type LineAmounts, type VatRate } from "@/lib/invoices/arithmetic";
 import { formatGbp, parseGbpToMinor } from "@/lib/format/money";
 import { BLOCKED_NOTE_ID, EMPTY_LINE, MAX_LINES, type EditorInitial, type EditorLine } from "@/lib/invoices/draft-form";
-import { Field, SelectField, TextAreaField } from "@/components/ui/field";
+import { Field, TextAreaField } from "@/components/ui/field";
+import { SearchablePicker } from "@/components/invoices/searchable-picker";
+import type { PickerGroup, PickerOption } from "@/lib/invoices/picker";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 
@@ -15,8 +17,6 @@ import { Alert } from "@/components/ui/alert";
 // rows survive React 19's post-action form reset. The live totals use the
 // TypeScript port of the database's arithmetic (lib/invoices/arithmetic.ts);
 // the numbers that are stored are the database's.
-
-export interface PickerOption { id: string; name: string }
 
 interface Row extends EditorLine { key: number }
 
@@ -29,18 +29,20 @@ const bad = "border-danger";
 export function InvoiceEditor({
   orgSlug,
   invoiceId,
-  companies,
-  contacts,
+  recipients,
   events,
+  currentRecipient = null,
+  currentEvent = null,
   vatRegistered,
   initial,
   disabledReason,
 }: {
   orgSlug: string;
   invoiceId: string | null;
-  companies: readonly PickerOption[];
-  contacts: readonly PickerOption[];
-  events: readonly PickerOption[];
+  recipients: readonly PickerGroup[];
+  events: readonly PickerGroup[];
+  currentRecipient?: PickerOption | null;
+  currentEvent?: PickerOption | null;
   vatRegistered: boolean;
   initial: EditorInitial;
   disabledReason: string | null;
@@ -84,9 +86,6 @@ export function InvoiceEditor({
   };
   const removeLine = (key: number) => setRows((current) => current.filter((r) => r.key !== key));
 
-  const recipientIds = new Set([...companies.map((c) => `company:${c.id}`), ...contacts.map((c) => `contact:${c.id}`)]);
-  const eventIds = new Set(events.map((e) => e.id));
-
   return (
     <form action={action} className="flex flex-col gap-8" aria-describedby={disabled ? BLOCKED_NOTE_ID : undefined}>
       <input type="hidden" name="orgSlug" value={orgSlug} />
@@ -97,25 +96,10 @@ export function InvoiceEditor({
 
       <fieldset disabled={disabled} className="grid gap-5 sm:grid-cols-2">
         <legend className="sr-only">Who and what for</legend>
-        <SelectField label="Recipient" name="recipient" defaultValue={echo("recipient", initial.recipient)} error={err("recipient")} key={`r-${echo("recipient", initial.recipient)}`}>
-          <option value="">Choose later</option>
-          {initial.recipient && !recipientIds.has(initial.recipient) ? (
-            <option value={initial.recipient}>Current recipient (no longer in the list)</option>
-          ) : null}
-          <optgroup label="Companies">
-            {companies.map((c) => <option key={c.id} value={`company:${c.id}`}>{c.name}</option>)}
-          </optgroup>
-          <optgroup label="Contacts">
-            {contacts.map((c) => <option key={c.id} value={`contact:${c.id}`}>{c.name}</option>)}
-          </optgroup>
-        </SelectField>
-        <SelectField label="Event" name="eventId" defaultValue={echo("eventId", initial.eventId)} error={err("eventId")} key={`e-${echo("eventId", initial.eventId)}`}>
-          <option value="">No event</option>
-          {initial.eventId && !eventIds.has(initial.eventId) ? (
-            <option value={initial.eventId}>Current event (no longer in the list)</option>
-          ) : null}
-          {events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-        </SelectField>
+        <SearchablePicker orgSlug={orgSlug} kind="recipient" label="Recipient" name="recipient" emptyLabel="Choose later" missingLabel="Current recipient (no longer in the list)"
+          value={echo("recipient", initial.recipient)} error={err("recipient")} initialGroups={recipients} current={currentRecipient} />
+        <SearchablePicker orgSlug={orgSlug} kind="event" label="Event" name="eventId" emptyLabel="No event" missingLabel="Current event (no longer in the list)"
+          value={echo("eventId", initial.eventId)} error={err("eventId")} initialGroups={events} current={currentEvent} />
         <TextAreaField label="Recipient address" name="recipientAddress" rows={3} maxLength={500} defaultValue={echo("recipientAddress", initial.recipientAddress)} error={err("recipientAddress")} hint="Required before issuing: a VAT invoice shows the customer’s address." />
         <Field label="Supply date" name="supplyDate" type="date" defaultValue={echo("supplyDate", initial.supplyDate)} error={err("supplyDate")} hint="Leave blank if it is the issue date." />
       </fieldset>

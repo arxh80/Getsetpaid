@@ -8,7 +8,7 @@
 --   SP  invoices.paid_via and the rebuilt invoices_paid_shape / freeze
 --   SC  the table constraints Tasks 3 and 4 rely on
 --   SH  private.book_invoice_payment(), the shared booking helper
---   SF  private.application_fee_minor(), bound to lib/stripe/fee.ts
+--   SF  private.application_fee_minor()
 --   SK  the catalogues the tables and the new actions joined
 --   SE  an erased account's Stripe link (linked_by) is re-pointed, not blocking
 -- Task 3 (20261110001000_stripe_link_rpcs.sql):
@@ -288,9 +288,9 @@ select ist.val('SH6 ...the entry is actual income on that event, NET of VAT, cre
 select ist.val('SH7 the helper changes nothing on the invoice itself (the caller does that)', format($$select status || '|' || coalesce(paid_via, 'none') from public.invoices where id = %L$$, :'inv_ae'), 'issued|none');
 
 -- ===========================================================================
--- § SF THE APPLICATION FEE, bound to lib/stripe/fee.ts (tests/unit/stripe/fee.test.ts)
+-- § SF THE APPLICATION FEE
 -- ===========================================================================
-select ist.val('SF1 private.application_fee_minor matches the TS port on all seven rows', $$select string_agg(private.application_fee_minor(g, b)::text, ',' order by n) from (values (1, 200000::bigint, 100), (2, 12345, 100), (3, 12350, 100), (4, 1, 100), (5, 50, 100), (6, 99999, 0), (7, 100000, 1000)) v(n, g, b)$$, '2000,123,124,0,1,0,10000');
+select ist.val('SF1 private.application_fee_minor rounds half up on all seven rows', $$select string_agg(private.application_fee_minor(g, b)::text, ',' order by n) from (values (1, 200000::bigint, 100), (2, 12345, 100), (3, 12350, 100), (4, 1, 100), (5, 50, 100), (6, 99999, 0), (7, 100000, 1000)) v(n, g, b)$$, '2000,123,124,0,1,0,10000');
 select ist.val('SF2 no client role can execute it', $$select count(*) filter (where has_function_privilege(r, 'private.application_fee_minor(bigint,integer)', 'EXECUTE'))::text from unnest(array['anon','authenticated','service_role']) r$$, '0');
 
 -- ===========================================================================

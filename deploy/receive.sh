@@ -19,7 +19,8 @@ case "${verb:-}" in
     [[ "${arg:-}" =~ ^[0-9a-f]{40}$ ]] || { echo "deploy needs a full git sha" >&2; exit 2; }
     gunzip -c | docker load >/dev/null
     docker image inspect "getsetpaid:$arg" >/dev/null 2>&1 || { echo "image getsetpaid:$arg not in the upload" >&2; exit 3; }
-    [ -f current ] && cp current previous
+    # Re-deploying the running version must not overwrite the rollback target.
+    [ -f current ] && [ "$(cat current)" != "$arg" ] && cp current previous
     if compose "$arg"; then
       echo "$arg" > current
       # Keep the running image and the rollback one; drop the rest.
@@ -30,7 +31,7 @@ case "${verb:-}" in
       echo "deployed $arg"
     else
       echo "the new container did not become healthy; rolling back" >&2
-      [ -f previous ] && compose "$(cat previous)"
+      [ -f previous ] && compose "$(cat previous)" && cp previous current
       exit 4
     fi
     ;;

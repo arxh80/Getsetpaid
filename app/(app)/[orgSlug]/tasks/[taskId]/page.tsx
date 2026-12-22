@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CappedNotice, PanelUnavailable } from "@/components/ui/panel-notices";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentOrg } from "@/lib/auth";
@@ -6,7 +7,7 @@ import {
   DELETED_RECORD_EXPLANATION,
   getCrmWriteAccess,
 } from "@/lib/crm/write-access";
-import { loadLinkOptionGroups, loadLinksFor, loadTask } from "@/lib/crm/queries";
+import { LINK_PANEL_LIMIT, loadLinkOptionGroups, loadLinksFor, loadTask } from "@/lib/crm/queries";
 import { TaskStatusChip } from "@/components/crm/task-status-chip";
 import { PriorityChip } from "@/components/crm/priority-chip";
 import { EntityLinkPicker } from "@/components/crm/entity-link-picker";
@@ -142,14 +143,21 @@ export default async function TaskDetailPage({
         </section>
       ) : null}
 
-      <EntityLinkPicker
-        orgSlug={org.slug}
-        parentTable="tasks"
-        parentId={task.id}
-        linked={links}
-        optionGroups={optionGroups}
-        disabledReason={pickerBlocked}
-      />
+      {links === null || optionGroups === null ? (
+        <PanelUnavailable title="Linked records" what="this task’s linked records" />
+      ) : (
+        <>
+          {links.length > LINK_PANEL_LIMIT ? <CappedNotice>{`Showing the ${LINK_PANEL_LIMIT} most recently linked records.`}</CappedNotice> : null}
+          <EntityLinkPicker
+            orgSlug={org.slug}
+            parentTable="tasks"
+            parentId={task.id}
+            linked={links.slice(0, LINK_PANEL_LIMIT)}
+            optionGroups={optionGroups}
+            disabledReason={pickerBlocked}
+          />
+        </>
+      )}
 
       <section className="flex flex-col gap-4 border-t border-rule pt-6">
         <h2 className="text-xl font-bold text-ink">Manage</h2>

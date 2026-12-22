@@ -1,3 +1,4 @@
+import { CappedNotice } from "@/components/ui/panel-notices";
 import Link from "next/link";
 import { getCurrentOrg } from "@/lib/auth";
 import { getCrmWriteAccess } from "@/lib/crm/write-access";
@@ -5,6 +6,7 @@ import {
   loadDocumentsForEntity,
   loadNotesForEntity,
   loadTasksForEntity,
+  RELATED_ID_CAP,
 } from "@/lib/crm/queries";
 import {
   RELATED_DOCS_LIST,
@@ -94,6 +96,9 @@ export async function RelatedPanel({
 
       <div className="flex flex-col gap-3">
         <h3 className="text-base font-semibold text-ink">Tasks</h3>
+        {tasks.truncated ? (
+          <CappedNotice>{`Only the ${RELATED_ID_CAP} most recently linked tasks are listed here.`}</CappedNotice>
+        ) : null}
         <EntityList
           spec={RELATED_TASKS_LIST}
           params={tasks.params}
@@ -113,6 +118,9 @@ export async function RelatedPanel({
 
       <div className="flex flex-col gap-3">
         <h3 className="text-base font-semibold text-ink">Notes</h3>
+        {notes.truncated ? (
+          <CappedNotice>{`Only the ${RELATED_ID_CAP} most recently linked notes are listed here.`}</CappedNotice>
+        ) : null}
         <EntityList
           spec={RELATED_NOTES_LIST}
           params={notes.params}
@@ -132,6 +140,9 @@ export async function RelatedPanel({
 
       <div className="flex flex-col gap-3">
         <h3 className="text-base font-semibold text-ink">Documents</h3>
+        {documents.truncated ? (
+          <CappedNotice>{`Only the ${RELATED_ID_CAP} most recently linked documents are listed here.`}</CappedNotice>
+        ) : null}
         {/* WRITABLE (Task 6): upload attaches to this record in one action. A
             writer gets the control; anyone else gets the explanation, never a
             silent absence. The server refuses a forbidden upload regardless. */}

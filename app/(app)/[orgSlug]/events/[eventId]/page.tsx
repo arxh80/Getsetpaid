@@ -438,6 +438,9 @@ export default async function EventDetailPage({
       {/* THE LINEUP (Phase 3 Task 5), in the slot Task 4 marked for it.
           `panelBlocked` is the expression that comment spelled out, computed
           above now that there is a consumer for it. */}
+      {artistOptions === null ? (
+        <Alert tone="error">We couldn’t load the artists you can add to this lineup just now. Refresh the page to try again — nothing has been changed.</Alert>
+      ) : null}
       <LineupPanel
         orgSlug={org.slug}
         eventId={event.id}
@@ -446,7 +449,7 @@ export default async function EventDetailPage({
         basePath={`${basePath}/${event.id}`}
         removed={lineup.removed}
         artistNames={lineup.artists}
-        artistOptions={artistOptions}
+        artistOptions={artistOptions ?? []}
         disabledReason={panelBlocked}
         preserve={raw}
       />
@@ -488,6 +491,9 @@ export default async function EventDetailPage({
           Booker (view_crm, no view_finance) sees nothing here. `fin_` is the
           sixth namespaced surface; `preserve={raw}` keeps the other five's
           state when this list pages (Constraint 10). */}
+      {financeReadable && (financeArtistOptions === null || financeSupplierOptions === null) ? (
+        <Alert tone="error">We couldn’t load the artists and suppliers for the finance form just now. Refresh the page to try again — nothing has been changed.</Alert>
+      ) : null}
       {financeReadable && finance !== null ? (
         <FinancePanel
           orgSlug={org.slug}
@@ -499,8 +505,8 @@ export default async function EventDetailPage({
           removed={finance.removed}
           artistNames={finance.artistNames}
           supplierNames={finance.supplierNames}
-          artistOptions={financeArtistOptions}
-          supplierOptions={financeSupplierOptions}
+          artistOptions={financeArtistOptions ?? []}
+          supplierOptions={financeSupplierOptions ?? []}
           customFieldCells={financeCustomFieldCells}
           customFieldCellsByEntry={financeCustomFieldCellsByEntry}
           disabledReason={financeDisabledReason}

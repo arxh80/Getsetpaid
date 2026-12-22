@@ -1,4 +1,5 @@
 import { ActivityTimeline } from "@/components/crm/activity-timeline";
+import { CappedNotice, PanelUnavailable } from "@/components/ui/panel-notices";
 import { RelatedPanel } from "@/components/crm/related-panel";
 import {
   activityIsScoped,
@@ -20,6 +21,7 @@ import {
   loadEventsForArtist,
   loadLinkOptions,
   loadRepresentationsForArtist,
+  LINK_PANEL_LIMIT,
 } from "@/lib/crm/queries";
 import {
   ARTIST_EVENTS_LIST,
@@ -409,35 +411,42 @@ export default async function ArtistDetailPage({
         </section>
       ) : null}
 
-      <RepresentationPanel
-        orgSlug={org.slug}
-        side="artist"
-        anchorId={artist.id}
-        rows={rows.map((row) => ({
-          id: row.id,
-          artistId: row.artist.id,
-          agencyId: row.agency.id,
-          otherId: row.agency.id,
-          otherName: row.agency.name,
-          otherHref: `/${org.slug}/agencies/${row.agency.id}`,
-          otherDeleted: row.agency.deleted,
-          contactId: row.contact?.id ?? null,
-          contactName: row.contact?.name ?? null,
-          contactHref: row.contact ? `/${org.slug}/contacts/${row.contact.id}` : null,
-          contactDeleted: row.contact?.deleted ?? false,
-          role: row.role,
-          territory: row.territory,
-          isExclusive: row.isExclusive,
-          primaryState: row.primaryState,
-          startedAt: row.startedAt,
-          endedAt: row.endedAt,
-          isRemoved: row.deletedAt !== null,
-        }))}
-        otherOptions={agencyOptions}
-        contactOptions={contactOptions}
-        recordScoped={recordScoped}
-        disabledReason={panelBlocked}
-      />
+      {rows === null || agencyOptions === null || contactOptions === null ? (
+        <PanelUnavailable title="Representation" what="this artist’s representation" />
+      ) : (
+        <>
+          {rows.length > LINK_PANEL_LIMIT ? <CappedNotice>{`Showing the first ${LINK_PANEL_LIMIT} representations.`}</CappedNotice> : null}
+        <RepresentationPanel
+          orgSlug={org.slug}
+          side="artist"
+          anchorId={artist.id}
+          rows={rows.slice(0, LINK_PANEL_LIMIT).map((row) => ({
+            id: row.id,
+            artistId: row.artist.id,
+            agencyId: row.agency.id,
+            otherId: row.agency.id,
+            otherName: row.agency.name,
+            otherHref: `/${org.slug}/agencies/${row.agency.id}`,
+            otherDeleted: row.agency.deleted,
+            contactId: row.contact?.id ?? null,
+            contactName: row.contact?.name ?? null,
+            contactHref: row.contact ? `/${org.slug}/contacts/${row.contact.id}` : null,
+            contactDeleted: row.contact?.deleted ?? false,
+            role: row.role,
+            territory: row.territory,
+            isExclusive: row.isExclusive,
+            primaryState: row.primaryState,
+            startedAt: row.startedAt,
+            endedAt: row.endedAt,
+            isRemoved: row.deletedAt !== null,
+          }))}
+          otherOptions={agencyOptions ?? []}
+          contactOptions={contactOptions ?? []}
+          recordScoped={recordScoped}
+          disabledReason={panelBlocked}
+        />
+        </>
+      )}
 
       <section className="flex flex-col gap-4 border-t border-rule pt-6">
         <h2 className="text-xl font-bold text-ink">Fee history</h2>

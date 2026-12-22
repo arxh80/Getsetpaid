@@ -1,4 +1,5 @@
 import { ActivityTimeline } from "@/components/crm/activity-timeline";
+import { PanelUnavailable } from "@/components/ui/panel-notices";
 import { RelatedPanel } from "@/components/crm/related-panel";
 import {
   activityIsScoped,
@@ -378,16 +379,22 @@ export default async function VenueDetailPage({
         </section>
       ) : null}
 
-      <RoomPanel
-        orgSlug={org.slug}
-        venueId={venue.id}
-        rooms={rooms.map((room) => ({
-          id: room.id,
-          name: room.name,
-          isClosed: room.deletedAt !== null,
-        }))}
-        disabledReason={panelBlocked}
-      />
+      {rooms === null ? (
+        <PanelUnavailable title="Rooms" what="this venue’s rooms" />
+      ) : (
+        <>
+        <RoomPanel
+          orgSlug={org.slug}
+          venueId={venue.id}
+          rooms={rooms.map((room) => ({
+            id: room.id,
+            name: room.name,
+            isClosed: room.deletedAt !== null,
+          }))}
+          disabledReason={panelBlocked}
+        />
+        </>
+      )}
 
       <section className="flex flex-col gap-4 border-t border-rule pt-6">
         <h2 className="text-xl font-bold text-ink">Events here</h2>

@@ -189,7 +189,8 @@ export async function loadInvoiceableIncomeLines(
     .is("deleted_at", null)
     .order("occurred_on", { ascending: true })
     .order("id", { ascending: true })
-    .limit(50);
+    // One more than the form offers, so it can say there are others.
+    .limit(51);
   if (error) {
     console.error("[invoices] invoiceable income lookup failed:", error.message);
     return [];

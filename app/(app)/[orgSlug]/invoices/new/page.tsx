@@ -3,8 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentOrg } from "@/lib/auth";
 import { getFinanceReadAccess, getFinanceWriteAccess } from "@/lib/crm/finance-access";
-import { loadLinkOptions } from "@/lib/crm/queries";
+import { loadPickerGroups } from "@/lib/invoices/picker-options";
 import { loadInvoiceSettings } from "@/lib/invoices/queries";
+import { Alert } from "@/components/ui/alert";
 import { InvoiceEditor } from "@/components/invoices/invoice-editor";
 import { BLOCKED_NOTE_ID, EMPTY_LINE } from "@/lib/invoices/draft-form";
 
@@ -19,11 +20,9 @@ export default async function NewInvoicePage({ params }: PageProps<"/[orgSlug]/i
   const org = await getCurrentOrg(orgSlug);
   if (!org) notFound();
   if (!(await getFinanceReadAccess(org))) notFound();
-  const [access, companies, contacts, events, settings] = await Promise.all([
+  const [access, pickers, settings] = await Promise.all([
     getFinanceWriteAccess(org),
-    loadLinkOptions("companies", org.id, []),
-    loadLinkOptions("contacts", org.id, []),
-    loadLinkOptions("events", org.id, []),
+    loadPickerGroups(org.id),
     loadInvoiceSettings(org.id),
   ]);
   const vatRegistered = settings.outcome === "loaded" && Boolean(settings.settings?.vatNumber);
@@ -39,16 +38,19 @@ export default async function NewInvoicePage({ params }: PageProps<"/[orgSlug]/i
           <span className="font-semibold text-ink">Read-only.</span> {disabledReason}
         </p>
       ) : null}
+      {pickers === null ? (
+        <Alert tone="error">We couldn’t load the recipients and events just now. Refresh the page to try again — nothing has been changed.</Alert>
+      ) : (
       <InvoiceEditor
         orgSlug={org.slug}
         invoiceId={null}
-        companies={companies}
-        contacts={contacts}
-        events={events}
+        recipients={pickers.recipients}
+        events={pickers.events}
         vatRegistered={vatRegistered}
         initial={{ recipient: "", eventId: "", recipientAddress: "", supplyDate: "", notes: "", lines: [{ ...EMPTY_LINE, vatRate: vatRegistered ? "standard_20" : "none" }] }}
         disabledReason={disabledReason}
       />
+      )}
     </div>
   );
 }
